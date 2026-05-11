@@ -1,0 +1,21 @@
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+
+## Project Introduction
+
+The Bank Statement Generation Platform is an enterprise-grade document generation and template management system designed to create, manage, version, approve, and publish dynamic financial statements and reporting documents. The platform aims to provide a scalable and reusable infrastructure for generating banking and compliance-related documents using configurable templates, structured data mapping, and customizable rendering logic.
+
+The system is being developed as a modern web-based platform that combines a visual template editor, a dynamic rendering engine, a component-driven architecture, and a secure transformation runtime. The primary objective is to eliminate hardcoded statement generation systems and replace them with a flexible template-driven solution that can adapt to multiple banking products, layouts, branding requirements, and reporting standards without requiring code-level modifications for every new statement format.
+
+At the core of the platform is a structured JSON-based template architecture. Instead of storing raw HTML or fixed-position layouts, templates are represented as reusable component trees containing semantic layout definitions, configurable styling tokens, visibility rules, dynamic data bindings, and transformation pipelines. This approach allows templates to remain maintainable, version-controlled, reusable, and extensible across different banking workflows and future reporting systems.
+
+The platform supports a modular component system where document elements such as text blocks, tables, images, grids, sections, summaries, and transaction listings can be assembled visually using a flow-based row and column layout engine. The architecture avoids rigid coordinate-based rendering and instead uses responsive structured layouts that are easier to manage, paginate, validate, and render consistently across multiple pages and export formats.
+
+A key capability of the system is the integration of dynamic data sources and transformation functions. Components can bind to configurable data inputs and optionally execute sandboxed transformation functions that format, compute, or derive output values during report generation. These transformations are executed in isolated runtimes with schema validation and execution timeout controls to ensure stability, security, and predictable rendering behavior. The platform is designed to support future expansion into advanced data integrations such as master tables, external APIs, and reusable business logic libraries.
+
+The template lifecycle is built around enterprise publishing workflows. Every template supports draft, approval, and publish states along with immutable versioning. Changes to templates are tracked through version snapshots, ensuring auditability and rollback support. Published templates remain read-only while new edits are performed on draft versions. Approval workflows are integrated to ensure governance and compliance before templates become active for production statement generation.
+
+The platform also introduces a configurable global variable system that allows templates to define reusable configuration values such as branding colors, bank metadata, footer text, localization settings, and formatting preferences. These variables can be consumed directly within templates or inside transformation functions, enabling highly dynamic and reusable statement configurations.
+
+From a technical perspective, the platform is built using React, TypeScript, shadcn/ui, TailwindCSS, Zustand, and a registry-based rendering architecture. The overall system is designed with modularity and portability in mind so that major modules such as the renderer, component registry, transformation runtime, and editor can be reused independently across future enterprise document systems.
+
+The long-term vision of the platform extends beyond bank statements into a generalized enterprise document generation ecosystem capable of supporting invoices, compliance reports, audit documents, customer communications, and other structured financial outputs using the same underlying architecture.
