@@ -1,132 +1,68 @@
-# Bank Statement Template Editor — Implementation Tracker
+# Banking Statement DSL Editor
 
-## Status: In Progress
+## Status
 
-## Architecture Overview
-Modular template editor inside `components/template-editor/` with a standalone renderer and a test route at `/template`.
+Implemented v1 as a code-first template editor at `components/template/editor` with a route at `/template`.
 
----
+Implementation handbook: `docs/template-editor-implementation.md`.
 
-## Phases & Progress
+## Architecture
 
-### Phase 0 — Setup ✅
-- [x] Install dependencies: zustand, zod, @dnd-kit/core, @dnd-kit/sortable, @dnd-kit/utilities, react-hook-form, @hookform/resolvers, date-fns, immer
-- [x] Create docs/template-editor.md
+The feature is split into three replaceable layers:
 
-### Phase 1 — Core Schemas & Types ✅
-- [x] `schemas/template.schema.ts` — Template, Page, TemplateStatus, TemplateVersion, ApprovalWorkflow
-- [x] `schemas/component.schema.ts` — TemplateComponent, ComponentType, VisibilityRule, DataSource
-- [x] `schemas/globalVariable.schema.ts` — GlobalVariable
-- [x] `schemas/transform.schema.ts` — TransformMetadata
+- `dsl/`: tokenizer, parser, AST contracts, validator, and safe expression helpers.
+- `renderer/`: AST-to-React rendering for A4 preview pages and runtime constructs such as `If`, `Each`, `Table`, `Field`, and `SummaryItem`.
+- `editor/`: browser UI state and temporary persistence.
 
-### Phase 2 — State Stores ✅
-- [x] `stores/useTemplateStore.ts` — template data, pages, component tree, versioning
-- [x] `stores/useEditorStore.ts` — editor UI state, selection, clipboard
+The current storage implementation is `localStorageTemplateAdapter` in `components/template/editor/editor/storage.ts`. It exposes a small `TemplateStorageAdapter` contract so backend persistence can replace local storage without changing parser or renderer APIs.
 
-### Phase 3 — Core Utilities ✅
-- [x] `hooks/useUndoRedo.ts`
-- [x] `hooks/usePersistence.ts`
-- [x] `hooks/useTransformRuntime.ts`
-- [x] `runtime/transformWorker.ts`
+## DSL v1
 
-### Phase 4 — Component Registry ✅
-- [x] `registry/ComponentRegistry.ts`
+Supported tags:
 
-### Phase 5 — Canvas Components ✅
-- [x] TextComponent
-- [x] ImageComponent
-- [x] TableComponent
-- [x] DividerComponent
-- [x] SpacerComponent
-- [x] SectionComponent
-- [x] RowComponent
-- [x] ColumnComponent
-- [x] GridComponent
-- [x] FieldComponent
-- [x] SummaryComponent
+`Globals`, `Var`, `Page`, `Header`, `Footer`, `Section`, `Row`, `Column`, `Grid`, `Divider`, `Text`, `Image`, `QR`, `Field`, `SummaryItem`, `Table`, `If`, and `Each`.
 
-### Phase 6 — Renderer ✅
-- [x] `renderer/ComponentRenderer.tsx`
-- [x] `renderer/PageRenderer.tsx`
-- [x] `renderer/TemplateRenderer.tsx`
+Expressions use path traversal with optional formatter pipes:
 
-### Phase 7 — Editor UI ✅
-- [x] `editor/EditorTopBar/`
-- [x] `editor/ComponentPalette/`
-- [x] `editor/EditorCanvas/`
-- [x] `editor/PropertiesPanel/`
-- [x] `editor/GlobalsPanel/`
-- [x] `editor/PagesPanel/`
-- [x] `editor/EditorLayout/`
-
-### Phase 8 — Root Component ✅
-- [x] `TemplateEditor.tsx`
-- [x] `index.ts`
-
-### Phase 9 — Route (Last) ✅
-- [x] `app/template/page.tsx`
-
----
-
-## Key Design Decisions
-- **Style tokens**: semantic strings (`"text-body"`, `"gap-md"`) in template JSON — renderer resolves to Tailwind classes. Raw Tailwind classes are NOT stored in templates.
-- **Transform runtime**: Web Worker + `postMessage` with `setTimeout` timeout — UI thread never blocked.
-- **Visibility logic**: Declarative rule objects only — no `eval()` or arbitrary JS execution.
-- **Canvas layout**: Flow-based (no absolute coordinates / canvas API).
-- **Persistence**: `localStorage` only — no backend in this phase.
-- **Lifecycle**: `draft → pending_approval → approved → published → archived`
-
----
-
-## Folder Structure
+```html
+<Text>{{globals.bank_name}}</Text>
+<Field label="Closing Balance" path="summary.closing_balance" format="currency" />
 ```
-components/template-editor/
-├── index.ts
-├── TemplateEditor.tsx
-├── schemas/
-│   ├── template.schema.ts
-│   ├── component.schema.ts
-│   ├── globalVariable.schema.ts
-│   └── transform.schema.ts
-├── stores/
-│   ├── useTemplateStore.ts
-│   └── useEditorStore.ts
-├── registry/
-│   └── ComponentRegistry.ts
-├── canvas-components/
-│   ├── TextComponent/
-│   ├── ImageComponent/
-│   ├── TableComponent/
-│   ├── DividerComponent/
-│   ├── SpacerComponent/
-│   ├── SectionComponent/
-│   ├── RowComponent/
-│   ├── ColumnComponent/
-│   ├── GridComponent/
-│   ├── FieldComponent/
-│   └── SummaryComponent/
-├── renderer/
-│   ├── TemplateRenderer.tsx
-│   ├── PageRenderer.tsx
-│   └── ComponentRenderer.tsx
-├── runtime/
-│   └── transformWorker.ts
-├── hooks/
-│   ├── useUndoRedo.ts
-│   ├── usePersistence.ts
-│   └── useTransformRuntime.ts
-└── editor/
-    ├── EditorLayout/
-    ├── EditorTopBar/
-    ├── ComponentPalette/
-    ├── EditorCanvas/
-    ├── PropertiesPanel/
-    │   ├── ContentProperties/
-    │   ├── StyleProperties/
-    │   └── VisibilityProperties/
-    ├── GlobalsPanel/
-    └── PagesPanel/
 
-app/template/page.tsx
-docs/template-editor.md
+Formatters currently include `currency`, `date`, `number`, and `text`. Missing values render as `-`.
+
+## Validation
+
+The editor returns normalized diagnostics with severity, message, line, and column. v1 validates:
+
+- malformed or mismatched tags
+- unknown tags
+- missing required attributes
+- invalid `Globals` and `Table` children
+- duplicate global variable names
+- statically checkable unresolved data paths
+
+Parser errors keep the last known good preview visible while the diagnostics panel updates.
+
+## UI
+
+The `/template` page renders:
+
+- top controls for preview refresh, PDF export, local save, and reset
+- a textarea DSL editor
+- a textarea sample-data JSON editor
+- diagnostics with line and column references
+- a live A4 preview that renders one page per `<Page>` node
+
+PDF export uses `html2pdf.js` and captures only the rendered preview node, excluding editor chrome.
+
+## Verification
+
+Run:
+
+```bash
+npm run lint
+npm run dev
 ```
+
+Then open `/template`, edit malformed DSL to confirm diagnostics, restore the sample DSL to confirm the banking statement preview, save and reload to confirm local persistence, and export PDF to confirm page capture.

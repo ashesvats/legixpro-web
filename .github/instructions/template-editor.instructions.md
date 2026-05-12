@@ -1,6 +1,6 @@
 ---
 description: "Use when implementing, refactoring, or reviewing anything under components/template-editor. Enforces shadcn/ui usage and architecture-document synchronization for template editor changes."
-applyTo: "components/template-editor/**/*"
+applyTo: "components/**/*"
 ---
 
 # Template Editor Instructions
