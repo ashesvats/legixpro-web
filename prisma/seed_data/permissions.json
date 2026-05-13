@@ -1,0 +1,90 @@
+[
+    {
+        "name": "users:manage",
+        "description": "Manage user accounts, status, and role assignments."
+    },
+    {
+        "name": "users:view",
+        "description": "View user profiles, roles, and account status."
+    },
+    {
+        "name": "users:create",
+        "description": "Create new user accounts in the application."
+    },
+    {
+        "name": "users:update",
+        "description": "Update user profile and access details."
+    },
+    {
+        "name": "users:deactivate",
+        "description": "Deactivate or reactivate user accounts."
+    },
+    {
+        "name": "templates:view",
+        "description": "View configured templates and their versions."
+    },
+    {
+        "name": "templates:create",
+        "description": "Create new templates."
+    },
+    {
+        "name": "templates:update",
+        "description": "Update draft or editable templates."
+    },
+    {
+        "name": "templates:manage",
+        "description": "Manage the full template lifecycle."
+    },
+    {
+        "name": "templates:approve",
+        "description": "Approve templates for publishing."
+    },
+    {
+        "name": "workflows:view",
+        "description": "View workflow definitions and states."
+    },
+    {
+        "name": "workflows:initiate",
+        "description": "Initiate business workflows."
+    },
+    {
+        "name": "workflows:manage",
+        "description": "Manage workflow definitions and execution rules."
+    },
+    {
+        "name": "workflows:approve",
+        "description": "Approve workflow steps that require checker review."
+    },
+    {
+        "name": "accounts:view",
+        "description": "View assigned banking accounts."
+    },
+    {
+        "name": "accounts:view:all",
+        "description": "View all banking accounts across the platform."
+    },
+    {
+        "name": "transactions:view",
+        "description": "View banking transactions."
+    },
+    {
+        "name": "transactions:create",
+        "description": "Create banking transactions."
+    },
+    {
+        "name": "banking:transactions:approve",
+        "description": "Approve transactions created by makers."
+    },
+    {
+        "name": "banking:operations:manage",
+        "description": "Manage banking operations and controls."
+    },
+    {
+        "name": "reports:export",
+        "description": "Export reports and generated outputs."
+    },
+    {
+        "name": "notifications:view",
+        "description": "View user notifications."
+    }
+]

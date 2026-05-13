@@ -17,20 +17,6 @@ Zustand is the state management library for this project. It provides:
 
 **Key principle**: Keep state focused and minimal. Prefer composition over monolithic stores.
 
-## File Structure
-
-```
-stores/
-├── index.ts                 # Barrel exports
-├── template.store.ts        # Template store
-├── editor.store.ts          # Editor state (current selections, UI state)
-├── statement.store.ts       # Statement generation state
-├── ui.store.ts             # Global UI state (modals, notifications)
-├── types.ts                # Shared store types
-└── middleware/             # Custom middleware
-    └── devtools.ts         # DevTools integration
-```
-
 ## Naming Convention
 
 ```

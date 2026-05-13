@@ -1,23 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   AlertCircleIcon,
   ArchiveRestoreIcon,
   ArrowReloadHorizontalIcon,
+  CheckmarkCircle01Icon,
   Download01Icon,
   FloppyDiskIcon,
+  PencilEdit02Icon,
 } from "@hugeicons/core-free-icons";
+import {
+  approveTemplate,
+  requestTemplateApproval,
+  updateTemplateDraft,
+  type TemplateStatusView,
+} from "@/app/actions/template_actions";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 import { parseDsl } from "./dsl/parser";
+import { createDiagnostic } from "./dsl/source";
 import type { Diagnostic, DslAst, StatementData } from "./dsl/types";
 import { validateAst } from "./dsl/validator";
+import { CodeMirrorDslEditor } from "./editor/CodeMirrorDslEditor";
+import type { TemplateEditorApi } from "./editor/api";
 import { createPdfExportClone } from "./editor/pdf-export";
-import { localStorageTemplateAdapter } from "./editor/storage";
 import { AstRenderer } from "./renderer/AstRenderer";
 import { sampleData, sampleTemplate } from "./samples";
 
@@ -30,22 +44,24 @@ type PipelineState = {
 
 const defaultDataSource = JSON.stringify(sampleData, null, 2);
 
-const loadInitialDraft = () => {
-  const stored = localStorageTemplateAdapter.load();
+type TemplateEditorProps = {
+  templateId: string;
+  templateName: string;
+  templateLabels: string[];
+  initialSource: string;
+  initialDataSource: string;
+  initialStatus: TemplateStatusView;
+  initialVersion: number;
+  revisionQuery?: string;
+};
 
-  if (!stored) {
-    return {
-      source: sampleTemplate,
-      dataSource: defaultDataSource,
-      status: "Draft",
-    };
-  }
+type VersionSlot = "current" | "next_draft";
 
-  return {
-    source: stored.source || sampleTemplate,
-    dataSource: stored.dataSource || defaultDataSource,
-    status: "Restored local draft",
-  };
+const statusLabelMap: Record<TemplateStatusView, string> = {
+  draft: "Draft",
+  pending_approval: "Pending Approval",
+  published: "Published",
+  archived: "Archived",
 };
 
 const parseJsonData = (source: string): { data: StatementData; diagnostics: Diagnostic[] } => {
@@ -55,12 +71,11 @@ const parseJsonData = (source: string): { data: StatementData; diagnostics: Diag
     return {
       data: sampleData,
       diagnostics: [
-        {
-          severity: "error",
+        createDiagnostic(source, 0, {
+          code: "DATA_INVALID_JSON",
+          source: "data",
           message: error instanceof Error ? `Sample data JSON: ${error.message}` : "Sample data JSON is invalid",
-          line: 1,
-          column: 1,
-        },
+        }),
       ],
     };
   }
@@ -79,20 +94,67 @@ const buildPipeline = (source: string, dataSource: string): PipelineState => {
   };
 };
 
-export default function TemplateEditor() {
-  const [draft, setDraft] = useState(loadInitialDraft);
+export default function TemplateEditor({
+  templateId,
+  templateName,
+  templateLabels,
+  initialSource,
+  initialDataSource,
+  initialStatus,
+  initialVersion,
+  revisionQuery,
+}: TemplateEditorProps) {
+  const router = useRouter();
+  const [draft, setDraft] = useState(() => ({
+    source: initialSource,
+    dataSource: initialDataSource,
+  }));
   const [activeTab, setActiveTab] = useState("code");
-  const [status, setStatus] = useState(draft.status);
+  const [workflowStatus, setWorkflowStatus] = useState<TemplateStatusView>(initialStatus);
+  const [version, setVersion] = useState(initialVersion);
+  const [selectedVersionSlot, setSelectedVersionSlot] = useState<VersionSlot>("current");
+  const [isEditing, setIsEditing] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("Loaded");
+  const [isMutating, setIsMutating] = useState(false);
   const [zoom, setZoom] = useState(0.85);
+  const [lineNumbersEnabled, setLineNumbersEnabled] = useState(true);
   const [pipeline, setPipeline] = useState<PipelineState>(() => buildPipeline(draft.source, draft.dataSource));
   const [lastGoodAst, setLastGoodAst] = useState<DslAst>(pipeline.ast);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const editorApiRef = useRef<TemplateEditorApi | null>(null);
   const cycleRef = useRef(0);
   const source = draft.source;
   const dataSource = draft.dataSource;
 
   const diagnostics = useMemo(() => [...pipeline.dataDiagnostics, ...pipeline.diagnostics], [pipeline]);
   const errorCount = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
+  const versionOptions = useMemo(() => {
+    const options = [
+      {
+        value: "current" as const,
+        label: `v${version} · ${statusLabelMap[workflowStatus]}`,
+        status: workflowStatus,
+        version,
+      },
+    ];
+
+    if (workflowStatus !== "draft") {
+      options.push({
+        value: "next_draft" as const,
+        label: `v${version + 1} · Draft`,
+        status: "draft" as const,
+        version: version + 1,
+      });
+    }
+
+    return options;
+  }, [version, workflowStatus]);
+  const effectiveSelectedVersionSlot = versionOptions.some((option) => option.value === selectedVersionSlot)
+    ? selectedVersionSlot
+    : "current";
+  const activeVersionOption =
+    versionOptions.find((option) => option.value === effectiveSelectedVersionSlot) ?? versionOptions[0];
+  const canEditSelectedVersion = effectiveSelectedVersionSlot === "next_draft" || workflowStatus === "draft";
 
   const runPipeline = useCallback((nextSource: string, nextDataSource: string) => {
     const cycle = (cycleRef.current += 1);
@@ -115,18 +177,59 @@ export default function TemplateEditor() {
     runPipeline(source, dataSource);
   }, [source, dataSource, runPipeline]);
 
-  const saveDraft = () => {
-    localStorageTemplateAdapter.save({ source, dataSource });
-    setStatus("Saved locally");
+  const saveDraft = async () => {
+    if (isMutating) {
+      return;
+    }
+
+    if (!isEditing) {
+      setStatusMessage("Click Edit before saving.");
+      return;
+    }
+
+    if (errorCount > 0) {
+      setStatusMessage("Fix validation errors before saving.");
+      return;
+    }
+
+    setIsMutating(true);
+    setStatusMessage("Saving...");
+
+    try {
+      const response = await updateTemplateDraft({
+        templateId,
+        source,
+        dataSource,
+        baseVersion: version,
+      });
+
+      if (!response.success) {
+        setStatusMessage(response.error);
+        return;
+      }
+
+      setVersion(response.data.version);
+      setWorkflowStatus(response.data.status);
+      setSelectedVersionSlot("current");
+      setIsEditing(false);
+      setStatusMessage("Saved to database");
+      router.refresh();
+    } finally {
+      setIsMutating(false);
+    }
   };
 
   const resetDraft = () => {
-    localStorageTemplateAdapter.clear();
-    setDraft({ source: sampleTemplate, dataSource: defaultDataSource, status: "Reset to defaults" });
+    if (!isEditing) {
+      setStatusMessage("Click Edit before resetting draft content.");
+      return;
+    }
+
+    setDraft({ source: sampleTemplate, dataSource: defaultDataSource });
     const nextPipeline = buildPipeline(sampleTemplate, defaultDataSource);
     setPipeline(nextPipeline);
     setLastGoodAst(nextPipeline.ast);
-    setStatus("Reset to defaults");
+    setStatusMessage("Reset locally (unsaved)");
   };
 
   const refreshPreview = () => {
@@ -135,7 +238,57 @@ export default function TemplateEditor() {
     if (!next.diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
       setLastGoodAst(next.ast);
     }
-    setStatus("Preview refreshed");
+    setStatusMessage("Preview refreshed");
+  };
+
+  const submitForApproval = async () => {
+    if (isMutating || workflowStatus !== "draft") {
+      return;
+    }
+
+    setIsMutating(true);
+    setStatusMessage("Submitting for approval...");
+
+    try {
+      const response = await requestTemplateApproval({ templateId });
+      if (!response.success) {
+        setStatusMessage(response.error);
+        return;
+      }
+
+      setWorkflowStatus(response.data.status);
+      setSelectedVersionSlot("current");
+      setIsEditing(false);
+      setStatusMessage("Submitted for approval");
+      router.refresh();
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const approveAndPublish = async () => {
+    if (isMutating || workflowStatus !== "pending_approval") {
+      return;
+    }
+
+    setIsMutating(true);
+    setStatusMessage("Publishing template...");
+
+    try {
+      const response = await approveTemplate({ templateId });
+      if (!response.success) {
+        setStatusMessage(response.error);
+        return;
+      }
+
+      setWorkflowStatus(response.data.status);
+      setSelectedVersionSlot("current");
+      setIsEditing(false);
+      setStatusMessage("Template published");
+      router.refresh();
+    } finally {
+      setIsMutating(false);
+    }
   };
 
   const downloadPdf = async () => {
@@ -143,7 +296,7 @@ export default function TemplateEditor() {
       return;
     }
 
-    setStatus("Preparing PDF");
+    setStatusMessage("Preparing PDF");
     const { default: html2pdf } = await import("html2pdf.js");
     const exportClone = createPdfExportClone(previewRef.current);
 
@@ -171,10 +324,10 @@ export default function TemplateEditor() {
         .from(exportClone.element)
         .save();
 
-      setStatus("PDF downloaded");
+      setStatusMessage("PDF downloaded");
     } catch (error) {
       console.error("PDF export failed", error);
-      setStatus("PDF export failed");
+      setStatusMessage("PDF export failed");
     } finally {
       exportClone.cleanup();
     }
@@ -183,11 +336,43 @@ export default function TemplateEditor() {
   const visibleAst = errorCount ? lastGoodAst : pipeline.ast;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-950">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-2">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-slate-100 text-slate-950">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-2">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-48 rounded-md border bg-background px-3 py-1.5 text-sm font-medium">Untitled statement</div>
-          <span className="text-sm text-slate-500">v1 · {status}</span>
+          <div className="min-w-48 rounded-md border bg-background px-3 py-1.5 text-sm font-medium">{templateName}</div>
+          <Select
+            value={effectiveSelectedVersionSlot}
+            onValueChange={(value) => {
+              const nextValue = value as VersionSlot;
+              setSelectedVersionSlot(nextValue);
+              setIsEditing(false);
+              if (nextValue === "next_draft") {
+                setStatusMessage(`Draft v${version + 1} selected. Click Edit to start.`);
+                return;
+              }
+              setStatusMessage("Viewing current saved version.");
+            }}
+          >
+            <SelectTrigger className="h-8 w-45 bg-background text-xs">
+              <SelectValue placeholder="Select version" />
+            </SelectTrigger>
+            <SelectContent>
+              {versionOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-sm text-slate-500">{statusLabelMap[activeVersionOption.status]} · {statusMessage}</span>
+          {revisionQuery ? <Badge variant="outline">route v={revisionQuery}</Badge> : null}
+          <div className="flex items-center gap-1">
+            {templateLabels.map((label) => (
+              <Badge key={label} variant="secondary">
+                {label}
+              </Badge>
+            ))}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <div className={cn("flex items-center gap-1 text-sm", errorCount ? "text-red-600" : "text-slate-500")}>
@@ -202,54 +387,113 @@ export default function TemplateEditor() {
             <HugeiconsIcon icon={Download01Icon} data-icon="inline-start" />
             PDF
           </Button>
-          <Button variant="default" size="sm" onClick={saveDraft}>
+
+          <Button
+            variant={isEditing ? "secondary" : "default"}
+            size="sm"
+            onClick={() => {
+              if (isEditing) {
+                setIsEditing(false);
+                setStatusMessage("Editing paused.");
+                return;
+              }
+
+              if (!canEditSelectedVersion) {
+                setStatusMessage("Select the draft version to edit.");
+                return;
+              }
+
+              setIsEditing(true);
+              setStatusMessage(`Editing ${activeVersionOption.label}`);
+            }}
+            disabled={isMutating}
+          >
+            <HugeiconsIcon icon={PencilEdit02Icon} data-icon="inline-start" />
+            {isEditing ? "Stop Editing" : "Edit"}
+          </Button>
+
+          {workflowStatus === "draft" ? (
+            <Button variant="secondary" size="sm" onClick={submitForApproval} disabled={isMutating || isEditing}>
+              <HugeiconsIcon icon={ArrowReloadHorizontalIcon} data-icon="inline-start" />
+              Request Approval
+            </Button>
+          ) : null}
+
+          {workflowStatus === "pending_approval" ? (
+            <Button variant="secondary" size="sm" onClick={approveAndPublish} disabled={isMutating || isEditing}>
+              <HugeiconsIcon icon={CheckmarkCircle01Icon} data-icon="inline-start" />
+              Approve & Publish
+            </Button>
+          ) : null}
+
+          <Button variant="default" size="sm" onClick={saveDraft} disabled={isMutating || !isEditing || errorCount > 0}>
             <HugeiconsIcon icon={FloppyDiskIcon} data-icon="inline-start" />
-            Save
+            {isMutating ? "Saving" : "Save"}
           </Button>
         </div>
       </header>
 
-      <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(360px,1fr)_minmax(420px,1fr)]">
-        <section className="min-h-[48vh] border-r bg-white lg:min-h-0">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full gap-0">
-            <div className="flex items-center justify-between border-b px-2 py-1">
+      <main className="grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[minmax(360px,1fr)_minmax(420px,1fr)]">
+        <section className="min-h-0 overflow-hidden border-r bg-white">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full min-h-0 gap-0 overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b px-2 py-1">
               <TabsList variant="line">
                 <TabsTrigger value="code">Code</TabsTrigger>
                 <TabsTrigger value="data">Sample Data</TabsTrigger>
                 <TabsTrigger value="errors">Errors ({errorCount})</TabsTrigger>
               </TabsList>
-              <Button variant="ghost" size="sm" onClick={resetDraft}>
-                <HugeiconsIcon icon={ArchiveRestoreIcon} data-icon="inline-start" />
-                Reset
-              </Button>
+              <div className="flex items-center gap-2">
+                {activeTab === "code" ? (
+                  <Toggle
+                    aria-label="Toggle line numbers"
+                    pressed={lineNumbersEnabled}
+                    size="sm"
+                    variant="outline"
+                    onPressedChange={setLineNumbersEnabled}
+                  >
+                    Lines
+                  </Toggle>
+                ) : null}
+                <Button variant="ghost" size="sm" onClick={resetDraft}>
+                  <HugeiconsIcon icon={ArchiveRestoreIcon} data-icon="inline-start" />
+                  Reset
+                </Button>
+              </div>
             </div>
 
-            <TabsContent value="code" className="h-[calc(100vh-91px)] min-h-96">
-              <textarea
-                aria-label="DSL template source"
-                className="h-full w-full resize-none border-0 bg-slate-50 p-4 font-mono text-[13px] leading-5 outline-none"
-                spellCheck={false}
-                value={source}
-                onChange={(event) => setDraft((value) => ({ ...value, source: event.target.value }))}
+            <TabsContent value="code" className="min-h-0 overflow-hidden">
+              <CodeMirrorDslEditor
+                ref={editorApiRef}
+                source={source}
+                ast={pipeline.ast}
+                diagnostics={diagnostics}
+                lineNumbersEnabled={lineNumbersEnabled}
+                readOnly={!isEditing}
+                onChange={(nextSource) => setDraft((value) => ({ ...value, source: nextSource }))}
+                onRunValidation={refreshPreview}
               />
             </TabsContent>
-            <TabsContent value="data" className="h-[calc(100vh-91px)] min-h-96">
+            <TabsContent value="data" className="min-h-0 overflow-hidden">
               <textarea
                 aria-label="Sample statement data"
-                className="h-full w-full resize-none border-0 bg-slate-50 p-4 font-mono text-[13px] leading-5 outline-none"
+                className={cn(
+                  "h-full w-full resize-none border-0 p-4 font-mono text-[13px] leading-5 outline-none",
+                  isEditing ? "bg-slate-50" : "cursor-not-allowed bg-slate-100 text-slate-500"
+                )}
                 spellCheck={false}
                 value={dataSource}
+                readOnly={!isEditing}
                 onChange={(event) => setDraft((value) => ({ ...value, dataSource: event.target.value }))}
               />
             </TabsContent>
-            <TabsContent value="errors" className="h-[calc(100vh-91px)] min-h-96 overflow-auto bg-slate-50 p-4">
+            <TabsContent value="errors" className="min-h-0 overflow-auto bg-slate-50 p-4">
               <DiagnosticsPanel diagnostics={diagnostics} />
             </TabsContent>
           </Tabs>
         </section>
 
-        <section className="flex min-h-[60vh] flex-col bg-slate-100">
-          <div className="flex items-center justify-between border-b bg-white px-4 py-2 text-sm">
+        <section className="flex min-h-0 flex-col overflow-hidden bg-slate-100">
+          <div className="flex shrink-0 items-center justify-between border-b bg-white px-4 py-2 text-sm">
             <span className="text-slate-600">Preview</span>
             <div className="flex items-center gap-3">
               <button className="font-semibold" type="button" onClick={() => setZoom((value) => Math.max(0.55, value - 0.05))}>
@@ -261,7 +505,7 @@ export default function TemplateEditor() {
               </button>
             </div>
           </div>
-          <div className="flex-1 overflow-auto">
+          <div className="min-h-0 flex-1 overflow-auto">
             <div style={{ transform: `scale(${zoom})`, transformOrigin: "top center" }}>
               <AstRenderer ast={visibleAst} data={pipeline.data} previewRef={previewRef} />
             </div>
@@ -290,9 +534,10 @@ function DiagnosticsPanel({ diagnostics }: { diagnostics: Diagnostic[] }) {
         <Card key={`${diagnostic.line}-${diagnostic.column}-${index}`} size="sm" className="rounded-lg">
           <CardContent className="flex flex-col gap-1">
             <div className="text-sm font-medium text-red-600">
-              Line {diagnostic.line}, column {diagnostic.column}
+              {diagnostic.code} · Line {diagnostic.line}, column {diagnostic.column}
             </div>
             <div className="text-sm text-slate-700">{diagnostic.message}</div>
+            <div className="text-xs text-muted-foreground">Source: {diagnostic.source}</div>
           </CardContent>
         </Card>
       ))}

@@ -1,0 +1,34 @@
+[
+    {
+        "email": "admin@ledgixpro.local",
+        "emailEnv": "AUTH_SEED_ADMIN_EMAIL",
+        "defaultPassword": "ChangeMe123!",
+        "passwordEnv": "AUTH_SEED_ADMIN_PASSWORD",
+        "firstName": "Platform",
+        "lastName": "Admin",
+        "isActive": true,
+        "roles": [
+            "admin"
+        ]
+    },
+    {
+        "email": "maker@ledgixpro.local",
+        "defaultPassword": "ChangeMe123!",
+        "firstName": "Banking",
+        "lastName": "Maker",
+        "isActive": true,
+        "roles": [
+            "banking-maker"
+        ]
+    },
+    {
+        "email": "checker@ledgixpro.local",
+        "defaultPassword": "ChangeMe123!",
+        "firstName": "Banking",
+        "lastName": "Checker",
+        "isActive": true,
+        "roles": [
+            "banking-checker"
+        ]
+    }
+]

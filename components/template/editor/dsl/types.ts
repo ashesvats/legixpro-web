@@ -23,6 +23,22 @@ export type TokenType = "tag-open" | "tag-close" | "tag-self-close" | "text" | "
 
 export type Severity = "error" | "warning";
 
+export type DiagnosticSource = "parse" | "validate" | "data";
+
+export type DiagnosticCode =
+  | "PARSE_MALFORMED_TAG"
+  | "PARSE_UNEXPECTED_CLOSING_TAG"
+  | "PARSE_MISMATCHED_CLOSING_TAG"
+  | "PARSE_UNCLOSED_TAG"
+  | "PARSE_UNCLOSED_INTERPOLATION"
+  | "VALIDATOR_UNKNOWN_TAG"
+  | "VALIDATOR_MISSING_REQUIRED_ATTR"
+  | "VALIDATOR_INVALID_CHILD"
+  | "VALIDATOR_DUPLICATE_GLOBAL"
+  | "VALIDATOR_UNRESOLVED_DATA_PATH"
+  | "VALIDATOR_MISSING_PAGE"
+  | "DATA_INVALID_JSON";
+
 export type SourceLocation = {
   line: number;
   column: number;
@@ -30,10 +46,14 @@ export type SourceLocation = {
 };
 
 export type Diagnostic = {
+  code: DiagnosticCode;
+  source: DiagnosticSource;
   severity: Severity;
   message: string;
+  offset: number;
   line: number;
   column: number;
+  quickFixes?: Array<{ id: string; title: string }>;
 };
 
 export type DslToken = {
@@ -72,6 +92,8 @@ export type ParseResult = {
   ast: DslAst;
   diagnostics: Diagnostic[];
 };
+
+export type ParserEngine = "legacy" | "lezer";
 
 export type StatementData = Record<string, unknown>;
 

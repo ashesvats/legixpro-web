@@ -261,24 +261,18 @@ Avoid pushing parser, validator, or renderer logic into `TemplateEditor.tsx`. Ke
 
 ## Persistence
 
-File: `components/template/editor/editor/storage.ts`
+Templates are now persisted in Prisma through `app/actions/template_actions.ts`.
 
-Current adapter:
+Current behavior:
 
-```ts
-type TemplateStorageAdapter = {
-  load: () => TemplateDraft | null;
-  save: (draft: TemplateDraft) => void;
-  clear: () => void;
-};
-```
+- Template metadata and draft content are stored in the `Template` table.
+- The editor route is dynamic: `/template/[id]/edit?v={version}`.
+- `updateTemplateDraft` saves source/data, increments version, and resets workflow state to `DRAFT`.
+- Workflow transitions are explicit:
+  - `requestTemplateApproval`: `DRAFT` -> `PENDING_APPROVAL`
+  - `approveTemplate`: `PENDING_APPROVAL` -> `PUBLISHED`
 
-Current implementation stores:
-
-- DSL source
-- sample JSON source
-
-Backend integration should replace or wrap this adapter. The parser, validator, renderer, and AST types should not change for backend persistence.
+Parser, validator, renderer, and AST contracts remain unchanged.
 
 ## PDF Export
 

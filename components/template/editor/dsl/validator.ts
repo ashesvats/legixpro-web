@@ -1,7 +1,8 @@
 import { resolvePath } from "./evaluate";
+import { createDiagnostic } from "./source";
 import type { Diagnostic, DslAst, DslNode, StatementData } from "./types";
 
-const knownTags = new Set([
+export const knownTags = new Set([
   "Globals",
   "Var",
   "Page",
@@ -22,7 +23,7 @@ const knownTags = new Set([
   "Each",
 ]);
 
-const requiredAttrs: Record<string, string[]> = {
+export const requiredAttrs: Record<string, string[]> = {
   Var: ["name", "type"],
   Page: ["id"],
   Field: ["label", "path"],
@@ -34,7 +35,7 @@ const requiredAttrs: Record<string, string[]> = {
   QR: ["value"],
 };
 
-const childRules: Record<string, Set<string>> = {
+export const childRules: Record<string, Set<string>> = {
   Globals: new Set(["Var"]),
   Table: new Set(["Column"]),
 };
@@ -44,12 +45,22 @@ const getAttr = (node: DslNode, name: string): string | undefined => {
   return typeof value === "string" ? value : undefined;
 };
 
-const pushDiagnostic = (diagnostics: Diagnostic[], node: DslNode, message: string) => {
+const pushDiagnostic = (
+  diagnostics: Diagnostic[],
+  node: DslNode,
+  message: string,
+  code: Diagnostic["code"],
+  quickFixes?: Diagnostic["quickFixes"]
+) => {
   diagnostics.push({
+    code,
+    source: "validate",
     severity: "error",
     message,
+    offset: node.loc.offset,
     line: node.loc.line,
     column: node.loc.column,
+    quickFixes,
   });
 };
 
@@ -61,24 +72,26 @@ const visit = (
   globals = new Set<string>()
 ) => {
   if (node.type !== "Root" && !knownTags.has(node.type)) {
-    pushDiagnostic(diagnostics, node, `Unknown tag <${node.type}>`);
+    pushDiagnostic(diagnostics, node, `Unknown tag <${node.type}>`, "VALIDATOR_UNKNOWN_TAG");
   }
 
   for (const attrName of requiredAttrs[node.type] ?? []) {
     if (!getAttr(node, attrName)) {
-      pushDiagnostic(diagnostics, node, `<${node.type}> is missing required attr "${attrName}"`);
+      pushDiagnostic(diagnostics, node, `<${node.type}> is missing required attr "${attrName}"`, "VALIDATOR_MISSING_REQUIRED_ATTR", [
+        { id: "add-required-attr", title: `Add ${attrName}` },
+      ]);
     }
   }
 
   if (parent && childRules[parent.type] && !childRules[parent.type].has(node.type)) {
-    pushDiagnostic(diagnostics, node, `<${node.type}> is not valid inside <${parent.type}>`);
+    pushDiagnostic(diagnostics, node, `<${node.type}> is not valid inside <${parent.type}>`, "VALIDATOR_INVALID_CHILD");
   }
 
   if (node.type === "Var") {
     const name = getAttr(node, "name");
     if (name) {
       if (globals.has(name)) {
-        pushDiagnostic(diagnostics, node, `Duplicate global var "${name}"`);
+        pushDiagnostic(diagnostics, node, `Duplicate global var "${name}"`, "VALIDATOR_DUPLICATE_GLOBAL");
       }
       globals.add(name);
     }
@@ -93,7 +106,7 @@ const visit = (
     const validationData = getValidationData(node, parent, data);
 
     if (resolvePath(path.split("|")[0].trim(), { data: validationData }) === undefined) {
-      pushDiagnostic(diagnostics, node, `Unresolved data path "${path}"`);
+      pushDiagnostic(diagnostics, node, `Unresolved data path "${path}"`, "VALIDATOR_UNRESOLVED_DATA_PATH");
     }
   }
 
@@ -123,8 +136,12 @@ export function validateAst(ast: DslAst, data: StatementData): Diagnostic[] {
 
   if (!ast.children.some((child) => "children" in child && child.type === "Page")) {
     diagnostics.push({
-      severity: "error",
-      message: "Template must include at least one <Page>",
+      ...createDiagnostic("", 0, {
+        code: "VALIDATOR_MISSING_PAGE",
+        source: "validate",
+        message: "Template must include at least one <Page>",
+        quickFixes: [{ id: "insert-page", title: "Insert <Page>" }],
+      }),
       line: 1,
       column: 1,
     });

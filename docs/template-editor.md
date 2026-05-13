@@ -14,7 +14,7 @@ The feature is split into three replaceable layers:
 - `renderer/`: AST-to-React rendering for A4 preview pages and runtime constructs such as `If`, `Each`, `Table`, `Field`, and `SummaryItem`.
 - `editor/`: browser UI state and temporary persistence.
 
-The current storage implementation is `localStorageTemplateAdapter` in `components/template/editor/editor/storage.ts`. It exposes a small `TemplateStorageAdapter` contract so backend persistence can replace local storage without changing parser or renderer APIs.
+Templates are persisted in Prisma (`Template` model) through server actions in `app/actions/template_actions.ts`. The editor receives the current template source/data from the dynamic route `/template/[id]/edit` and saves updates back through `updateTemplateDraft`.
 
 ## DSL v1
 

@@ -1,0 +1,101 @@
+[
+  {
+    "name": "admin",
+    "description": "Full platform access across application and banking domains.",
+    "permissions": [
+      "users:manage",
+      "users:view",
+      "users:create",
+      "users:update",
+      "users:deactivate",
+      "templates:view",
+      "templates:create",
+      "templates:update",
+      "templates:manage",
+      "templates:approve",
+      "workflows:view",
+      "workflows:initiate",
+      "workflows:manage",
+      "workflows:approve",
+      "accounts:view",
+      "accounts:view:all",
+      "transactions:view",
+      "transactions:create",
+      "banking:transactions:approve",
+      "banking:operations:manage",
+      "reports:export",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "user-admin",
+    "description": "Administration role for user management and access control.",
+    "permissions": [
+      "users:manage",
+      "users:view",
+      "users:create",
+      "users:update",
+      "users:deactivate",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "template-manager",
+    "description": "Manages template authoring and publishing workflows.",
+    "permissions": [
+      "templates:view",
+      "templates:create",
+      "templates:update",
+      "templates:manage",
+      "templates:approve",
+      "workflows:view",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "workflow-manager",
+    "description": "Owns workflow configuration and approval lifecycle management.",
+    "permissions": [
+      "workflows:view",
+      "workflows:initiate",
+      "workflows:manage",
+      "workflows:approve",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "banking-maker",
+    "description": "Creates banking transactions for downstream review.",
+    "permissions": [
+      "accounts:view",
+      "transactions:view",
+      "transactions:create",
+      "workflows:initiate",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "banking-checker",
+    "description": "Reviews and approves banking transactions and workflow steps.",
+    "permissions": [
+      "accounts:view",
+      "transactions:view",
+      "banking:transactions:approve",
+      "workflows:view",
+      "workflows:approve",
+      "notifications:view"
+    ]
+  },
+  {
+    "name": "banking-operations",
+    "description": "Handles banking oversight, reporting, and account visibility.",
+    "permissions": [
+      "accounts:view",
+      "accounts:view:all",
+      "transactions:view",
+      "banking:operations:manage",
+      "reports:export",
+      "notifications:view"
+    ]
+  }
+]

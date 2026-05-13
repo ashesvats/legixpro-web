@@ -1,28 +1,5 @@
 import type { Diagnostic, DslToken, SourceLocation } from "./types";
-
-type Cursor = SourceLocation;
-
-const makeLoc = (line: number, column: number, offset: number): Cursor => ({
-  line,
-  column,
-  offset,
-});
-
-const advance = (loc: Cursor, value: string): Cursor => {
-  let line = loc.line;
-  let column = loc.column;
-
-  for (const char of value) {
-    if (char === "\n") {
-      line += 1;
-      column = 1;
-    } else {
-      column += 1;
-    }
-  }
-
-  return makeLoc(line, column, loc.offset + value.length);
-};
+import { advanceLocation, createDiagnostic, makeLoc } from "./source";
 
 const parseAttrs = (source: string): Record<string, string | true> => {
   const attrs: Record<string, string | true> = {};
@@ -37,7 +14,7 @@ const parseAttrs = (source: string): Record<string, string | true> => {
   return attrs;
 };
 
-const parseTag = (raw: string, loc: SourceLocation): DslToken | Diagnostic => {
+export const parseTagToken = (raw: string, loc: SourceLocation, source: string): DslToken | Diagnostic => {
   const close = /^<\/\s*([A-Za-z][\w.-]*)\s*>$/.exec(raw);
 
   if (close) {
@@ -47,12 +24,11 @@ const parseTag = (raw: string, loc: SourceLocation): DslToken | Diagnostic => {
   const open = /^<\s*([A-Za-z][\w.-]*)([\s\S]*?)(\/?)>$/.exec(raw);
 
   if (!open) {
-    return {
-      severity: "error",
+    return createDiagnostic(source, loc.offset, {
+      code: "PARSE_MALFORMED_TAG",
+      source: "parse",
       message: `Malformed tag: ${raw.slice(0, 40)}`,
-      line: loc.line,
-      column: loc.column,
-    };
+    });
   }
 
   return {
@@ -79,7 +55,7 @@ export function tokenize(source: string): { tokens: DslToken[]; diagnostics: Dia
     if (nextIndex > 0 || nextIndex === -1) {
       const value = nextIndex === -1 ? remaining : remaining.slice(0, nextIndex);
       tokens.push({ type: "text", loc, raw: value, value });
-      loc = advance(loc, value);
+      loc = advanceLocation(loc, value);
       continue;
     }
 
@@ -90,15 +66,17 @@ export function tokenize(source: string): { tokens: DslToken[]; diagnostics: Dia
 
       if (end < 0) {
         diagnostics.push({
-          severity: "error",
-          message: "Unclosed interpolation",
-          line: loc.line,
-          column: loc.column,
+          ...createDiagnostic(source, loc.offset, {
+            code: "PARSE_UNCLOSED_INTERPOLATION",
+            source: "parse",
+            message: "Unclosed interpolation",
+            quickFixes: [{ id: "close-interpolation", title: "Insert }}" }],
+          }),
         });
       }
 
       tokens.push({ type: "interpolation", loc, raw, value: expression });
-      loc = advance(loc, raw);
+      loc = advanceLocation(loc, raw);
       continue;
     }
 
@@ -107,17 +85,19 @@ export function tokenize(source: string): { tokens: DslToken[]; diagnostics: Dia
 
     if (tagEnd < 0) {
       diagnostics.push({
-        severity: "error",
-        message: "Unclosed tag",
-        line: loc.line,
-        column: loc.column,
+        ...createDiagnostic(source, loc.offset, {
+          code: "PARSE_UNCLOSED_TAG",
+          source: "parse",
+          message: "Unclosed tag",
+          quickFixes: [{ id: "close-tag", title: "Insert >" }],
+        }),
       });
       tokens.push({ type: "text", loc, raw, value: raw });
-      loc = advance(loc, raw);
+      loc = advanceLocation(loc, raw);
       continue;
     }
 
-    const tag = parseTag(raw, loc);
+    const tag = parseTagToken(raw, loc, source);
 
     if ("type" in tag) {
       tokens.push(tag);
@@ -125,7 +105,7 @@ export function tokenize(source: string): { tokens: DslToken[]; diagnostics: Dia
       diagnostics.push(tag);
     }
 
-    loc = advance(loc, raw);
+    loc = advanceLocation(loc, raw);
   }
 
   return { tokens, diagnostics };

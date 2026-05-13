@@ -1,5 +1,7 @@
 import { tokenize } from "./tokenizer";
-import type { Diagnostic, DslAst, DslNode, DslNodeType, ParseResult } from "./types";
+import { parseDslWithLezer } from "./lezer/adapter";
+import { createDiagnostic } from "./source";
+import type { Diagnostic, DslAst, DslNode, DslNodeType, ParseResult, ParserEngine } from "./types";
 
 const nodeTypes = new Set<DslNodeType>([
   "Root",
@@ -31,7 +33,15 @@ const toNodeType = (name: string): DslNodeType => {
   return name as DslNodeType;
 };
 
-export function parseDsl(source: string): ParseResult {
+export const getParserEngine = (): ParserEngine => {
+  if (process.env.NEXT_PUBLIC_TEMPLATE_DSL_PARSER === "lezer") {
+    return "lezer";
+  }
+
+  return "legacy";
+};
+
+export function parseDslLegacy(source: string): ParseResult {
   const { tokens, diagnostics } = tokenize(source);
   const ast: DslAst = {
     type: "Root",
@@ -70,20 +80,24 @@ export function parseDsl(source: string): ParseResult {
 
       if (!open || open.type === "Root") {
         parserDiagnostics.push({
-          severity: "error",
-          message: `Unexpected closing tag </${token.name}>`,
-          line: token.loc.line,
-          column: token.loc.column,
+          ...createDiagnostic(source, token.loc.offset, {
+            code: "PARSE_UNEXPECTED_CLOSING_TAG",
+            source: "parse",
+            message: `Unexpected closing tag </${token.name}>`,
+            quickFixes: [{ id: "remove-closing-tag", title: `Remove </${token.name}>` }],
+          }),
         });
         continue;
       }
 
       if (open.type !== token.name) {
         parserDiagnostics.push({
-          severity: "error",
-          message: `Expected closing tag </${open.type}> before </${token.name}>`,
-          line: token.loc.line,
-          column: token.loc.column,
+          ...createDiagnostic(source, token.loc.offset, {
+            code: "PARSE_MISMATCHED_CLOSING_TAG",
+            source: "parse",
+            message: `Expected closing tag </${open.type}> before </${token.name}>`,
+            quickFixes: [{ id: "replace-closing-tag", title: `Replace with </${open.type}>` }],
+          }),
         });
         continue;
       }
@@ -109,10 +123,12 @@ export function parseDsl(source: string): ParseResult {
   for (let index = stack.length - 1; index > 0; index -= 1) {
     const node = stack[index];
     parserDiagnostics.push({
-      severity: "error",
-      message: `Missing closing tag </${node.type}>`,
-      line: node.loc.line,
-      column: node.loc.column,
+      ...createDiagnostic(source, node.loc.offset, {
+        code: "PARSE_UNCLOSED_TAG",
+        source: "parse",
+        message: `Missing closing tag </${node.type}>`,
+        quickFixes: [{ id: "insert-closing-tag", title: `Insert </${node.type}>` }],
+      }),
     });
   }
 
@@ -120,4 +136,12 @@ export function parseDsl(source: string): ParseResult {
     ast,
     diagnostics: [...diagnostics, ...parserDiagnostics],
   };
+}
+
+export function parseDsl(source: string, engine: ParserEngine = getParserEngine()): ParseResult {
+  if (engine === "lezer") {
+    return parseDslWithLezer(source);
+  }
+
+  return parseDslLegacy(source);
 }
