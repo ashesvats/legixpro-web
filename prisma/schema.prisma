@@ -40,22 +40,41 @@ enum TemplateStatus {
   ARCHIVED
 }
 
+enum FileNodeType {
+  FOLDER
+  FILE
+}
+
+enum FileNodeStatus {
+  ACTIVE
+  ARCHIVED
+  DELETED
+}
+
+enum FileAccessEffect {
+  ALLOW
+  DENY
+}
+
 model User {
-  id                   String            @id @default(cuid())
-  email                String            @unique
+  id                   String                @id @default(cuid())
+  email                String                @unique
   passwordHash         String
   firstName            String?
   lastName             String?
-  isActive             Boolean           @default(true)
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  isActive             Boolean               @default(true)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
   sessions             Session[]
   userRoles            UserRole[]
   notifications        Notification[]
-  activityLogs         UserActivityLog[] @relation("ActivityActor")
-  targetedActivityLogs UserActivityLog[] @relation("ActivityTarget")
-  createdTemplates     Template[]        @relation("TemplateCreatedBy")
-  updatedTemplates     Template[]        @relation("TemplateUpdatedBy")
+  activityLogs         UserActivityLog[]     @relation("ActivityActor")
+  targetedActivityLogs UserActivityLog[]     @relation("ActivityTarget")
+  createdTemplates     Template[]            @relation("TemplateCreatedBy")
+  updatedTemplates     Template[]            @relation("TemplateUpdatedBy")
+  uploadedFileNodes    FileNode[]            @relation("FileUploadedBy")
+  fileAccessRules      FileNodeAccessRule[]  @relation("FileAccessRuleUser")
+  fileAccessAudits     FileNodeAccessAudit[] @relation("FileAccessAuditUser")
 }
 
 model Template {
@@ -83,12 +102,83 @@ model Template {
 }
 
 model Role {
-  id          String           @id @default(cuid())
-  name        String           @unique
-  description String?
-  createdAt   DateTime         @default(now())
-  permissions RolePermission[]
-  users       UserRole[]
+  id              String               @id @default(cuid())
+  name            String               @unique
+  description     String?
+  createdAt       DateTime             @default(now())
+  permissions     RolePermission[]
+  users           UserRole[]
+  fileAccessRules FileNodeAccessRule[] @relation("FileAccessRuleRole")
+}
+
+model FileNode {
+  id       String       @id @default(cuid())
+  type     FileNodeType
+  name     String
+  parentId String?
+  parent   FileNode?    @relation("FileNodeTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children FileNode[]   @relation("FileNodeTree")
+
+  storagePath      String?
+  mimeType         String?
+  extension        String?
+  sizeBytes        Int?
+  checksum         String?
+  uploadedAt       DateTime?
+  uploadedByUserId String?
+  uploadedByUser   User?     @relation("FileUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  status    FileNodeStatus @default(ACTIVE)
+  metadata  Json?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  accessRules  FileNodeAccessRule[]
+  accessAudits FileNodeAccessAudit[]
+
+  @@unique([parentId, name])
+  @@index([parentId, name])
+  @@index([type, status])
+  @@index([uploadedByUserId])
+}
+
+model FileNodeAccessRule {
+  id         String   @id @default(cuid())
+  fileNodeId String
+  fileNode   FileNode @relation(fields: [fileNodeId], references: [id], onDelete: Cascade)
+
+  roleId String?
+  role   Role?   @relation("FileAccessRuleRole", fields: [roleId], references: [id], onDelete: Cascade)
+
+  userId String?
+  user   User?   @relation("FileAccessRuleUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  effect      FileAccessEffect
+  canView     Boolean          @default(false)
+  canUpload   Boolean          @default(false)
+  canDownload Boolean          @default(false)
+  canDelete   Boolean          @default(false)
+  canManage   Boolean          @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([fileNodeId])
+  @@index([roleId])
+  @@index([userId])
+}
+
+model FileNodeAccessAudit {
+  id         String   @id @default(cuid())
+  fileNodeId String
+  fileNode   FileNode @relation(fields: [fileNodeId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation("FileAccessAuditUser", fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([fileNodeId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model Permission {

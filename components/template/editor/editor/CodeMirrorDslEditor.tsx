@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { bracketMatching, foldGutter, syntaxTree } from "@codemirror/language";
 import { lintGutter, setDiagnostics, type Diagnostic as CodeMirrorDiagnostic } from "@codemirror/lint";
 import { Compartment, EditorState, Annotation, Transaction } from "@codemirror/state";
@@ -18,10 +18,13 @@ type CodeMirrorDslEditorProps = {
   ast: DslAst;
   diagnostics: Diagnostic[];
   lineNumbersEnabled: boolean;
+  lineWrappingEnabled?: boolean;
   readOnly?: boolean;
   maxUpdateFrequencyMs?: number;
   onChange(source: string): void;
   onRunValidation?: () => void;
+  onOpenSearch?: () => void;
+  onCursorChange?: (position: { line: number; column: number }) => void;
 };
 
 const originAnnotation = Annotation.define<string>();
@@ -29,6 +32,7 @@ const transactionIdAnnotation = Annotation.define<string>();
 
 const lineNumberCompartment = new Compartment();
 const readOnlyCompartment = new Compartment();
+const lineWrappingCompartment = new Compartment();
 
 const toEditorDiagnostics = (diagnostics: Diagnostic[]): EditorDiagnostic[] =>
   diagnostics.map((diagnostic) => ({
@@ -48,7 +52,7 @@ const toCodeMirrorDiagnostics = (diagnostics: Diagnostic[], docLength: number): 
       message: `${diagnostic.code}: ${diagnostic.message}`,
       actions: diagnostic.quickFixes?.map((quickFix) => ({
         name: quickFix.title,
-        apply() {},
+        apply() { },
       })),
     };
   });
@@ -67,13 +71,19 @@ const editorTheme = EditorView.theme({
   ".cm-content": {
     padding: "16px",
   },
+  ".cm-line": {
+    paddingLeft: "8px",
+  },
   ".cm-gutters": {
-    backgroundColor: "var(--muted)",
+    backgroundColor: "var(--background)",
     borderRight: "1px solid var(--border)",
     color: "var(--muted-foreground)",
   },
   ".cm-activeLine, .cm-activeLineGutter": {
     backgroundColor: "var(--accent)",
+  },
+  ".cm-foldGutter, .cm-lineNumbers": {
+    color: "var(--muted-foreground)",
   },
   ".cm-lintRange-error": {
     backgroundImage: "linear-gradient(45deg, transparent 65%, var(--destructive) 80%, transparent 90%)",
@@ -86,10 +96,13 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
     ast,
     diagnostics,
     lineNumbersEnabled,
+    lineWrappingEnabled = true,
     readOnly = false,
     maxUpdateFrequencyMs = 120,
     onChange,
     onRunValidation,
+    onOpenSearch,
+    onCursorChange,
   },
   ref
 ) {
@@ -99,11 +112,14 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
   const astRef = useRef(ast);
   const diagnosticsRef = useRef(toEditorDiagnostics(diagnostics));
   const onChangeRef = useRef(onChange);
+  const onOpenSearchRef = useRef(onOpenSearch);
+  const onCursorChangeRef = useRef(onCursorChange);
   const revisionRef = useRef(0);
   const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialSourceRef = useRef(source);
   const initialDiagnosticsRef = useRef(diagnostics);
   const initialLineNumbersEnabledRef = useRef(lineNumbersEnabled);
+  const initialLineWrappingEnabledRef = useRef(lineWrappingEnabled);
   const initialReadOnlyRef = useRef(readOnly);
   const subscribersRef = useRef({
     source: new Set<(source: string) => void>(),
@@ -118,6 +134,14 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
     onChangeRef.current = onChange;
   }, [onChange]);
 
+  useEffect(() => {
+    onOpenSearchRef.current = onOpenSearch;
+  }, [onOpenSearch]);
+
+  useEffect(() => {
+    onCursorChangeRef.current = onCursorChange;
+  }, [onCursorChange]);
+
   const baseExtensions = useMemo(
     () => [
       dslLanguageSupport(),
@@ -127,10 +151,25 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
       highlightActiveLine(),
       highlightActiveLineGutter(),
       lintGutter(),
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+      keymap.of([
+        {
+          key: "Mod-f",
+          run: () => {
+            onOpenSearchRef.current?.();
+            return true;
+          },
+        },
+        ...defaultKeymap,
+        ...historyKeymap,
+      ]),
       editorTheme,
-      EditorView.lineWrapping,
       EditorView.updateListener.of((update) => {
+        if (update.selectionSet || update.docChanged) {
+          const head = update.state.selection.main.head;
+          const line = update.state.doc.lineAt(head);
+          onCursorChangeRef.current?.({ line: line.number, column: head - line.from + 1 });
+        }
+
         if (!update.docChanged) {
           return;
         }
@@ -233,6 +272,18 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
           annotations: [originAnnotation.of("format-document"), transactionIdAnnotation.of(`format-${revisionRef.current}`)],
         });
       },
+      undo: () => {
+        const view = viewRef.current;
+        if (view && !readOnly) {
+          undo(view);
+        }
+      },
+      redo: () => {
+        const view = viewRef.current;
+        if (view && !readOnly) {
+          redo(view);
+        }
+      },
       runValidation: () => onRunValidation?.(),
       requestCompletions: () => {
         const manifest = getTemplateCapabilityManifest();
@@ -277,6 +328,7 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
       doc: initialSourceRef.current,
       extensions: [
         lineNumberCompartment.of(initialLineNumbersEnabledRef.current ? lineNumbers() : []),
+        lineWrappingCompartment.of(initialLineWrappingEnabledRef.current ? EditorView.lineWrapping : []),
         readOnlyCompartment.of(EditorState.readOnly.of(initialReadOnlyRef.current)),
         ...baseExtensions,
       ],
@@ -313,6 +365,11 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
     const view = viewRef.current;
     view?.dispatch({ effects: lineNumberCompartment.reconfigure(lineNumbersEnabled ? lineNumbers() : []) });
   }, [lineNumbersEnabled]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    view?.dispatch({ effects: lineWrappingCompartment.reconfigure(lineWrappingEnabled ? EditorView.lineWrapping : []) });
+  }, [lineWrappingEnabled]);
 
   useEffect(() => {
     const view = viewRef.current;

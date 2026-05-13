@@ -18,9 +18,13 @@ function resolveSeedValue(value: string, envKey?: string): string {
 
 async function wipeDatabase(): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.fileNodeAccessAudit.deleteMany();
+    await tx.fileNodeAccessRule.deleteMany();
+    await tx.fileNode.deleteMany();
     await tx.session.deleteMany();
     await tx.userActivityLog.deleteMany();
     await tx.notification.deleteMany();
+    await tx.template.deleteMany();
     await tx.userRole.deleteMany();
     await tx.rolePermission.deleteMany();
     await tx.permission.deleteMany();
@@ -122,6 +126,108 @@ async function createSeedUser(
   return { id: user.id, email };
 }
 
+async function seedFileCatalog(
+  roleIdByName: Record<string, string>,
+  userIdByEmail: Record<string, string>,
+): Promise<void> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes('admin'));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+
+  const rootFolder = await prisma.fileNode.create({
+    data: {
+      type: 'FOLDER',
+      name: 'Workspace Files',
+      parentId: null,
+      uploadedAt: new Date(),
+      uploadedByUserId: adminUserId,
+      metadata: {
+        seeded: true,
+        description: 'Default private file catalog root folder.',
+      },
+    },
+  });
+
+  const defaultRules = [
+    {
+      roleName: 'admin',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: true,
+      canDownload: true,
+      canDelete: true,
+      canManage: true,
+    },
+    {
+      roleName: 'user-admin',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: false,
+      canDownload: true,
+      canDelete: false,
+      canManage: true,
+    },
+    {
+      roleName: 'template-manager',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: true,
+      canDownload: true,
+      canDelete: false,
+      canManage: true,
+    },
+    {
+      roleName: 'banking-maker',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: true,
+      canDownload: true,
+      canDelete: false,
+      canManage: false,
+    },
+    {
+      roleName: 'banking-checker',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: false,
+      canDownload: true,
+      canDelete: false,
+      canManage: false,
+    },
+    {
+      roleName: 'banking-operations',
+      effect: 'ALLOW' as const,
+      canView: true,
+      canUpload: false,
+      canDownload: true,
+      canDelete: false,
+      canManage: false,
+    },
+  ];
+
+  for (const rule of defaultRules) {
+    const roleId = roleIdByName[rule.roleName];
+    if (!roleId) {
+      throw new Error(`Missing role ID for ${rule.roleName}`);
+    }
+
+    await prisma.fileNodeAccessRule.create({
+      data: {
+        fileNodeId: rootFolder.id,
+        roleId,
+        effect: rule.effect,
+        canView: rule.canView,
+        canUpload: rule.canUpload,
+        canDownload: rule.canDownload,
+        canDelete: rule.canDelete,
+        canManage: rule.canManage,
+      },
+    });
+  }
+}
+
 async function seedNotifications(userIdByEmail: Record<string, string>): Promise<void> {
   for (const notificationSeed of seedData.notifications) {
     const userId = userIdByEmail[notificationSeed.userEmail];
@@ -182,6 +288,7 @@ async function main(): Promise<void> {
   const permissionIdByName = await seedPermissions();
   const roleIdByName = await seedRoles(permissionIdByName);
   const userIdByEmail = await seedUsers(roleIdByName);
+  await seedFileCatalog(roleIdByName, userIdByEmail);
   await seedNotifications(userIdByEmail);
   await seedUserActivityLogs(userIdByEmail);
 }

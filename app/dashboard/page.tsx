@@ -19,6 +19,7 @@ import {
     LegalDocument01Icon,
     TransactionIcon,
     Settings01Icon,
+    FolderFileStorageIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 
@@ -47,6 +48,12 @@ const NAV_ITEMS: NavItem[] = [
         label: 'Transactions',
         description: 'View and export transaction records',
         icon: TransactionIcon,
+    },
+    {
+        href: '/files',
+        label: 'Files',
+        description: 'Browse the private file catalog and manage access',
+        icon: FolderFileStorageIcon,
     },
     {
         href: '#',

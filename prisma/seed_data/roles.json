@@ -24,7 +24,12 @@
       "banking:transactions:approve",
       "banking:operations:manage",
       "reports:export",
-      "notifications:view"
+      "notifications:view",
+      "files:view",
+      "files:upload",
+      "files:download",
+      "files:manage",
+      "files:permissions"
     ]
   },
   {
@@ -49,7 +54,10 @@
       "templates:manage",
       "templates:approve",
       "workflows:view",
-      "notifications:view"
+      "notifications:view",
+      "files:view",
+      "files:upload",
+      "files:download"
     ]
   },
   {
@@ -95,7 +103,9 @@
       "transactions:view",
       "banking:operations:manage",
       "reports:export",
-      "notifications:view"
+      "notifications:view",
+      "files:view",
+      "files:download"
     ]
   }
 ]

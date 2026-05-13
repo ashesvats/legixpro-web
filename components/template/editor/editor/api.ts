@@ -53,6 +53,8 @@ export type TemplateEditorApi = {
   getTemplateMetadata(): TemplateCapabilityManifest;
   applyEdits(edits: EditorEdit[], opts?: ApplyEditsOptions): void;
   formatDocument(): void;
+  undo(): void;
+  redo(): void;
   runValidation(): void;
   requestCompletions(position: number, context?: unknown): Array<{ label: string; type: "tag" | "attr" }>;
   onSourceChanged(cb: (source: string) => void): () => void;

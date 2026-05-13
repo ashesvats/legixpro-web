@@ -86,5 +86,25 @@
     {
         "name": "notifications:view",
         "description": "View user notifications."
+    },
+    {
+        "name": "files:view",
+        "description": "View file catalog nodes and folder contents."
+    },
+    {
+        "name": "files:upload",
+        "description": "Upload files into allowed folders."
+    },
+    {
+        "name": "files:download",
+        "description": "Download files from allowed folders."
+    },
+    {
+        "name": "files:manage",
+        "description": "Manage files and folders, including archive and metadata updates."
+    },
+    {
+        "name": "files:permissions",
+        "description": "Manage node-level file access rules."
     }
 ]

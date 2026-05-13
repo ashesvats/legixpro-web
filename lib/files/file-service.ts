@@ -1,0 +1,692 @@
+import { ForbiddenError } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import type {
+  FileAccessEffect,
+  FileNode,
+  FileNodeAccessRule,
+  FileNodeStatus,
+  Prisma,
+} from '@/lib/generated/prisma/client';
+import type {
+  FileAccessRuleView,
+  FileCapability,
+  FileNodeItem,
+  FileNodePathItem,
+  FileUserContext,
+} from '@/lib/files/file-types';
+
+type ScopedRule = FileNodeAccessRule & {
+  role: { id: string; name: string } | null;
+  user: { id: string; email: string } | null;
+};
+
+type LineageNode = Pick<FileNode, 'id' | 'name' | 'parentId'> & {
+  accessRules: ScopedRule[];
+};
+
+type CreateFolderInput = {
+  parentId?: string | null;
+  name: string;
+  metadata?: Prisma.InputJsonValue;
+};
+
+type CreateFileReferenceInput = {
+  parentId: string;
+  name: string;
+  storagePath: string;
+  mimeType: string;
+  extension?: string | null;
+  sizeBytes: number;
+  checksum?: string | null;
+  metadata?: Prisma.InputJsonValue;
+};
+
+type UpdateFileMetadataInput = {
+  metadata?: Prisma.InputJsonValue;
+  name?: string;
+};
+
+type GrantAccessInput = {
+  fileNodeId: string;
+  roleId?: string;
+  userId?: string;
+  effect: FileAccessEffect;
+  canView?: boolean;
+  canUpload?: boolean;
+  canDownload?: boolean;
+  canDelete?: boolean;
+  canManage?: boolean;
+};
+
+type LogAccessInput = {
+  fileNodeId: string;
+  userId?: string;
+  action: string;
+  metadata?: Prisma.InputJsonValue;
+};
+
+const CAPABILITY_ORDER: FileCapability[] = ['view', 'upload', 'download', 'delete', 'manage'];
+
+function hasAnyPlatformPermission(userContext: FileUserContext, required: string[]): boolean {
+  return required.some((permission) => userContext.permissions.includes(permission));
+}
+
+function requiredPlatformPermissions(capability: FileCapability): string[] {
+  switch (capability) {
+    case 'view':
+      return ['files:view', 'files:manage'];
+    case 'upload':
+      return ['files:upload', 'files:manage'];
+    case 'download':
+      return ['files:download', 'files:manage'];
+    case 'manage':
+      return ['files:permissions', 'files:manage'];
+    case 'delete':
+      return ['files:manage'];
+    default:
+      return ['files:manage'];
+  }
+}
+
+function ruleCapabilityFlag(rule: ScopedRule, capability: FileCapability): boolean {
+  switch (capability) {
+    case 'view':
+      return rule.canView;
+    case 'upload':
+      return rule.canUpload;
+    case 'download':
+      return rule.canDownload;
+    case 'delete':
+      return rule.canDelete;
+    case 'manage':
+      return rule.canManage;
+    default:
+      return false;
+  }
+}
+
+function enabledCapabilities(rule: ScopedRule): FileCapability[] {
+  return CAPABILITY_ORDER.filter((capability) => ruleCapabilityFlag(rule, capability));
+}
+
+function isRuleRelevant(rule: ScopedRule, userContext: FileUserContext): boolean {
+  if (rule.userId && rule.userId === userContext.userId) {
+    return true;
+  }
+
+  if (rule.role?.name && userContext.roleNames.includes(rule.role.name)) {
+    return true;
+  }
+
+  return false;
+}
+
+function evaluateRules(rules: ScopedRule[], userContext: FileUserContext, capability: FileCapability): boolean | null {
+  const relevantRules = rules.filter((rule) => isRuleRelevant(rule, userContext));
+  if (relevantRules.length === 0) {
+    return null;
+  }
+
+  const hasExplicitDeny = relevantRules.some(
+    (rule) => rule.effect === 'DENY' && ruleCapabilityFlag(rule, capability),
+  );
+  if (hasExplicitDeny) {
+    return false;
+  }
+
+  const hasExplicitAllow = relevantRules.some(
+    (rule) => rule.effect === 'ALLOW' && ruleCapabilityFlag(rule, capability),
+  );
+  if (hasExplicitAllow) {
+    return true;
+  }
+
+  return null;
+}
+
+function principalKey(rule: ScopedRule): string {
+  if (rule.userId) {
+    return `user:${rule.userId}`;
+  }
+
+  if (rule.roleId) {
+    return `role:${rule.roleId}`;
+  }
+
+  return `rule:${rule.id}`;
+}
+
+async function getNodeWithScopedRules(nodeId: string): Promise<LineageNode | null> {
+  return prisma.fileNode.findUnique({
+    where: { id: nodeId },
+    select: {
+      id: true,
+      name: true,
+      parentId: true,
+      accessRules: {
+        include: {
+          role: { select: { id: true, name: true } },
+          user: { select: { id: true, email: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }],
+      },
+    },
+  });
+}
+
+async function getNodeLineage(nodeId: string): Promise<LineageNode[]> {
+  const lineage: LineageNode[] = [];
+  let currentNodeId: string | null = nodeId;
+
+  while (currentNodeId) {
+    const node = await getNodeWithScopedRules(currentNodeId);
+    if (!node) {
+      break;
+    }
+
+    lineage.push(node);
+    currentNodeId = node.parentId;
+  }
+
+  return lineage;
+}
+
+async function resolveNodePermission(
+  nodeId: string,
+  capability: FileCapability,
+  userContext: FileUserContext,
+): Promise<boolean> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions(capability))) {
+    return false;
+  }
+
+  const lineage = await getNodeLineage(nodeId);
+  for (const node of lineage) {
+    const resolved = evaluateRules(node.accessRules, userContext, capability);
+    if (resolved !== null) {
+      return resolved;
+    }
+  }
+
+  return userContext.permissions.includes('files:manage');
+}
+
+function toDisplayName(user: { firstName: string | null; lastName: string | null; email: string } | null): string {
+  if (!user) {
+    return 'Unknown';
+  }
+
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+  return fullName.length > 0 ? fullName : user.email;
+}
+
+function mapNodeItem(
+  node: FileNode & {
+    uploadedByUser: { id: string; email: string; firstName: string | null; lastName: string | null } | null;
+    accessRules: { effect: FileAccessEffect }[];
+  },
+): FileNodeItem {
+  const allowRules = node.accessRules.filter((rule) => rule.effect === 'ALLOW').length;
+  const denyRules = node.accessRules.filter((rule) => rule.effect === 'DENY').length;
+
+  return {
+    id: node.id,
+    type: node.type,
+    name: node.name,
+    parentId: node.parentId,
+    status: node.status,
+    sizeBytes: node.sizeBytes,
+    mimeType: node.mimeType,
+    extension: node.extension,
+    uploadedAt: node.uploadedAt,
+    updatedAt: node.updatedAt,
+    uploadedBy: node.uploadedByUser
+      ? {
+          id: node.uploadedByUser.id,
+          displayName: toDisplayName(node.uploadedByUser),
+          email: node.uploadedByUser.email,
+        }
+      : null,
+    accessSummary: {
+      allowRules,
+      denyRules,
+    },
+  };
+}
+
+function toRuleView(
+  rule: ScopedRule,
+  sourceNode: { id: string; name: string },
+  isExplicit: boolean,
+  effectiveCapabilities: FileCapability[],
+  overriddenCapabilities: FileCapability[],
+): FileAccessRuleView {
+  return {
+    id: rule.id,
+    fileNodeId: rule.fileNodeId,
+    effect: rule.effect,
+    canView: rule.canView,
+    canUpload: rule.canUpload,
+    canDownload: rule.canDownload,
+    canDelete: rule.canDelete,
+    canManage: rule.canManage,
+    user: rule.user,
+    role: rule.role,
+    scope: isExplicit ? 'EXPLICIT' : 'INHERITED',
+    sourceNode,
+    effectiveCapabilities,
+    overriddenCapabilities,
+    isRevokable: isExplicit,
+    createdAt: rule.createdAt,
+  };
+}
+
+async function assertNodeAccess(nodeId: string, userContext: FileUserContext, capability: FileCapability): Promise<void> {
+  const hasAccess = await resolveNodePermission(nodeId, capability, userContext);
+  if (!hasAccess) {
+    throw new ForbiddenError('Access denied for this node.');
+  }
+}
+
+export async function getRootNodes(userContext: FileUserContext): Promise<FileNodeItem[]> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('view'))) {
+    throw new ForbiddenError('Missing files:view permission.');
+  }
+
+  const nodes = await prisma.fileNode.findMany({
+    where: {
+      parentId: null,
+      status: 'ACTIVE',
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+    orderBy: [{ type: 'asc' }, { name: 'asc' }],
+  });
+
+  const visibleNodes: FileNodeItem[] = [];
+  for (const node of nodes) {
+    const canView = await resolveNodePermission(node.id, 'view', userContext);
+    if (canView) {
+      visibleNodes.push(mapNodeItem(node));
+    }
+  }
+
+  return visibleNodes;
+}
+
+export async function getFolderById(folderId: string, userContext: FileUserContext): Promise<FileNodeItem> {
+  const folder = await prisma.fileNode.findFirst({
+    where: {
+      id: folderId,
+      type: 'FOLDER',
+      status: 'ACTIVE',
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+  });
+
+  if (!folder) {
+    throw new Error('Folder not found.');
+  }
+
+  await assertNodeAccess(folder.id, userContext, 'view');
+  return mapNodeItem(folder);
+}
+
+export async function listFolderChildren(folderId: string, userContext: FileUserContext): Promise<FileNodeItem[]> {
+  await assertNodeAccess(folderId, userContext, 'view');
+
+  const children = await prisma.fileNode.findMany({
+    where: {
+      parentId: folderId,
+      status: 'ACTIVE',
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+    orderBy: [{ type: 'asc' }, { name: 'asc' }],
+  });
+
+  const visibleChildren: FileNodeItem[] = [];
+  for (const child of children) {
+    const canView = await resolveNodePermission(child.id, 'view', userContext);
+    if (canView) {
+      visibleChildren.push(mapNodeItem(child));
+    }
+  }
+
+  return visibleChildren;
+}
+
+export async function getNodePath(nodeId: string, userContext: FileUserContext): Promise<FileNodePathItem[]> {
+  const pathItems: FileNodePathItem[] = [];
+  let currentId: string | null = nodeId;
+
+  while (currentId) {
+    const node = await prisma.fileNode.findUnique({
+      where: { id: currentId },
+      select: { id: true, name: true, parentId: true },
+    });
+
+    if (!node) {
+      break;
+    }
+
+    pathItems.push({ id: node.id, name: node.name });
+    currentId = node.parentId;
+  }
+
+  pathItems.reverse();
+
+  if (pathItems.length > 0) {
+    await assertNodeAccess(pathItems[pathItems.length - 1]!.id, userContext, 'view');
+  }
+
+  return pathItems;
+}
+
+export async function createFolder(input: CreateFolderInput, userContext: FileUserContext): Promise<FileNodeItem> {
+  if (input.parentId) {
+    await assertNodeAccess(input.parentId, userContext, 'upload');
+  } else if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('upload'))) {
+    throw new ForbiddenError('Missing files:upload permission.');
+  }
+
+  const folder = await prisma.fileNode.create({
+    data: {
+      type: 'FOLDER',
+      name: input.name,
+      parentId: input.parentId ?? null,
+      metadata: input.metadata,
+      uploadedAt: new Date(),
+      uploadedByUserId: userContext.userId,
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+  });
+
+  return mapNodeItem(folder);
+}
+
+export async function createFileReference(input: CreateFileReferenceInput, userContext: FileUserContext): Promise<FileNodeItem> {
+  await assertNodeAccess(input.parentId, userContext, 'upload');
+
+  const file = await prisma.fileNode.create({
+    data: {
+      type: 'FILE',
+      parentId: input.parentId,
+      name: input.name,
+      storagePath: input.storagePath,
+      mimeType: input.mimeType,
+      extension: input.extension ?? null,
+      sizeBytes: input.sizeBytes,
+      checksum: input.checksum ?? null,
+      uploadedAt: new Date(),
+      uploadedByUserId: userContext.userId,
+      metadata: input.metadata,
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+  });
+
+  return mapNodeItem(file);
+}
+
+export async function renameNode(nodeId: string, name: string, userContext: FileUserContext): Promise<void> {
+  const canManage = await resolveNodePermission(nodeId, 'manage', userContext);
+  if (!canManage) {
+    throw new ForbiddenError('Access denied for rename operation.');
+  }
+
+  await prisma.fileNode.update({
+    where: { id: nodeId },
+    data: { name },
+  });
+}
+
+export async function updateFileMetadata(fileId: string, input: UpdateFileMetadataInput, userContext: FileUserContext): Promise<void> {
+  const canManage = await resolveNodePermission(fileId, 'manage', userContext);
+  if (!canManage) {
+    throw new ForbiddenError('Access denied for file metadata update.');
+  }
+
+  await prisma.fileNode.update({
+    where: { id: fileId },
+    data: {
+      name: input.name,
+      metadata: input.metadata,
+    },
+  });
+}
+
+export async function archiveNode(nodeId: string, userContext: FileUserContext): Promise<void> {
+  const canDelete = await resolveNodePermission(nodeId, 'delete', userContext);
+  if (!canDelete) {
+    throw new ForbiddenError('Access denied for archive operation.');
+  }
+
+  await prisma.fileNode.update({
+    where: { id: nodeId },
+    data: { status: 'ARCHIVED' as FileNodeStatus },
+  });
+}
+
+export async function grantAccess(input: GrantAccessInput, userContext: FileUserContext): Promise<FileAccessRuleView> {
+  const canManage = await resolveNodePermission(input.fileNodeId, 'manage', userContext);
+  if (!canManage) {
+    throw new ForbiddenError('Access denied for permission update.');
+  }
+
+  const sourceNode = await prisma.fileNode.findUnique({
+    where: { id: input.fileNodeId },
+    select: { id: true, name: true },
+  });
+
+  if (!sourceNode) {
+    throw new Error('Node not found.');
+  }
+
+  const rule = await prisma.fileNodeAccessRule.create({
+    data: {
+      fileNodeId: input.fileNodeId,
+      roleId: input.roleId,
+      userId: input.userId,
+      effect: input.effect,
+      canView: input.canView ?? false,
+      canUpload: input.canUpload ?? false,
+      canDownload: input.canDownload ?? false,
+      canDelete: input.canDelete ?? false,
+      canManage: input.canManage ?? false,
+    },
+    include: {
+      role: { select: { id: true, name: true } },
+      user: { select: { id: true, email: true } },
+    },
+  });
+
+  const capabilities = enabledCapabilities(rule);
+
+  return toRuleView(rule, sourceNode, true, capabilities, []);
+}
+
+export async function revokeAccess(ruleId: string, userContext: FileUserContext): Promise<void> {
+  const rule = await prisma.fileNodeAccessRule.findUnique({
+    where: { id: ruleId },
+    select: { id: true, fileNodeId: true },
+  });
+
+  if (!rule) {
+    throw new Error('Rule not found.');
+  }
+
+  const canManage = await resolveNodePermission(rule.fileNodeId, 'manage', userContext);
+  if (!canManage) {
+    throw new ForbiddenError('Access denied for permission update.');
+  }
+
+  await prisma.fileNodeAccessRule.delete({ where: { id: ruleId } });
+}
+
+export async function listAccessRules(fileNodeId: string, userContext: FileUserContext): Promise<FileAccessRuleView[]> {
+  const canManage = await resolveNodePermission(fileNodeId, 'manage', userContext);
+  if (!canManage) {
+    throw new ForbiddenError('Access denied for listing access rules.');
+  }
+
+  const lineage = await getNodeLineage(fileNodeId);
+  const seenCapabilitiesByPrincipal = new Map<string, Set<FileCapability>>();
+  const rules: FileAccessRuleView[] = [];
+
+  lineage.forEach((node, index) => {
+    for (const rule of node.accessRules) {
+      const key = principalKey(rule);
+      const seenCapabilities = seenCapabilitiesByPrincipal.get(key) ?? new Set<FileCapability>();
+      const capabilities = enabledCapabilities(rule);
+      const overriddenCapabilities = capabilities.filter((capability) => seenCapabilities.has(capability));
+      const effectiveCapabilities = capabilities.filter((capability) => !seenCapabilities.has(capability));
+
+      for (const capability of capabilities) {
+        seenCapabilities.add(capability);
+      }
+
+      seenCapabilitiesByPrincipal.set(key, seenCapabilities);
+
+      rules.push(
+        toRuleView(
+          rule,
+          { id: node.id, name: node.name },
+          index === 0,
+          effectiveCapabilities,
+          overriddenCapabilities,
+        ),
+      );
+    }
+  });
+
+  return rules;
+}
+
+export async function getNodeById(nodeId: string, userContext: FileUserContext): Promise<FileNodeItem> {
+  const node = await prisma.fileNode.findUnique({
+    where: { id: nodeId },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+  });
+
+  if (!node || node.status !== 'ACTIVE') {
+    throw new Error('Node not found.');
+  }
+
+  await assertNodeAccess(node.id, userContext, 'view');
+  return mapNodeItem(node);
+}
+
+export async function logAccess(input: LogAccessInput): Promise<void> {
+  await prisma.fileNodeAccessAudit.create({
+    data: {
+      fileNodeId: input.fileNodeId,
+      userId: input.userId,
+      action: input.action,
+      metadata: input.metadata,
+    },
+  });
+}
+
+export async function getNodeStoragePath(fileNodeId: string, userContext: FileUserContext): Promise<{ storagePath: string; mimeType: string | null; name: string }> {
+  const node = await prisma.fileNode.findUnique({
+    where: { id: fileNodeId },
+    select: {
+      id: true,
+      type: true,
+      name: true,
+      storagePath: true,
+      mimeType: true,
+      status: true,
+    },
+  });
+
+  if (!node || node.type !== 'FILE' || node.status !== 'ACTIVE' || !node.storagePath) {
+    throw new Error('File not found.');
+  }
+
+  const canDownload = await resolveNodePermission(fileNodeId, 'download', userContext);
+  if (!canDownload) {
+    throw new ForbiddenError('Access denied for file download.');
+  }
+
+  return {
+    storagePath: node.storagePath,
+    mimeType: node.mimeType,
+    name: node.name,
+  };
+}
+
+export async function listAccessUsers(userContext: FileUserContext): Promise<Array<{ id: string; email: string }>> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('manage'))) {
+    throw new ForbiddenError('Missing permission to read access principals.');
+  }
+
+  return prisma.user.findMany({
+    where: { isActive: true },
+    select: { id: true, email: true },
+    orderBy: { email: 'asc' },
+  });
+}
+
+export async function listAccessRoles(userContext: FileUserContext): Promise<Array<{ id: string; name: string }>> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('manage'))) {
+    throw new ForbiddenError('Missing permission to read access principals.');
+  }
+
+  return prisma.role.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: 'asc' },
+  });
+}

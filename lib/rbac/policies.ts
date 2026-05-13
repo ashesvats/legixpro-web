@@ -10,6 +10,9 @@ export const ACCESS_POLICIES = {
     template: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
+    files: {
+      anyPermissions: ['files:view', 'files:manage'],
+    },
     users: {
       anyPermissions: ['users:view', 'users:manage'],
     },
@@ -29,6 +32,21 @@ export const ACCESS_POLICIES = {
     },
     templatesWrite: {
       anyPermissions: ['templates:manage'],
+    },
+    filesRead: {
+      anyPermissions: ['files:view', 'files:manage'],
+    },
+    filesUpload: {
+      anyPermissions: ['files:upload', 'files:manage'],
+    },
+    filesDownload: {
+      anyPermissions: ['files:download', 'files:manage'],
+    },
+    filesManage: {
+      anyPermissions: ['files:manage'],
+    },
+    filesPermissions: {
+      anyPermissions: ['files:permissions', 'files:manage'],
     },
   },
 } as const satisfies {

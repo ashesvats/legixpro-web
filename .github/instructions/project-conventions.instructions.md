@@ -7,10 +7,10 @@ applyTo: "**/*.ts*"
 
 Keep implementations small, predictable, and aligned with current platform architecture.
 
-## NextJs Actions
-- Use Next.js Server Actions for all business logic that requires authentication, database access, or side effects.
-- Keep actions in `app/actions/` organized by domain (for example, `app/actions/user_actions.ts`).
-- Validate all inputs in actions using Zod schemas and return consistent success/error shapes.
+## Documentation
+- Always check `docs/CONTENT_INDEX.md` for the relevant domain documentation before making changes.
+- Update or add documentation in the relevant `docs/*.md` file when changing behavior, adding features, or modifying architecture. For example, auth-related changes should be reflected in `docs/AUTHENTICATION.md`.
+- Update the `Content Index` when adding new documentation files.
 
 ## GOOD
 

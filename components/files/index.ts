@@ -1,0 +1,11 @@
+export { FileBreadcrumbs } from '@/components/files/FileBreadcrumbs';
+export { FileToolbar } from '@/components/files/FileToolbar';
+export { FileTable } from '@/components/files/FileTable';
+export { FileNodeRow } from '@/components/files/FileNodeRow';
+export { CreateFolderDialog } from '@/components/files/CreateFolderDialog';
+export { UploadFileDialog } from '@/components/files/UploadFileDialog';
+export { RenameNodeDialog } from '@/components/files/RenameNodeDialog';
+export { FileNodeActions } from '@/components/files/FileNodeActions';
+export { FileDetailsPanel } from '@/components/files/FileDetailsPanel';
+export { FilePermissionsDialog } from '@/components/files/FilePermissionsDialog';
+export { FileExplorer } from '@/components/files/FileExplorer';
