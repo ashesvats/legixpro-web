@@ -261,6 +261,17 @@ Current component surface under `components/files/`:
 - `FileDetailsPanel`
 - `FilePermissionsDialog`
 
+Client-side selection utilities:
+
+- `lib/files/file-browser-service.ts`
+  - opens the browser file or folder picker and normalizes selected files for UI use
+- `hooks/useFiles.ts`
+  - shared client hook for picker state, clearing selections, and uploading through `uploadFileAction()`
+- `components/shared/SelectFile.tsx`
+  - shared shadcn-based dialog for selecting local files anywhere in the app
+- `components/files/UploadFileDialog.tsx`
+  - file explorer upload dialog now composes `SelectFile` instead of owning its own picker logic
+
 ## Seeded Bootstrap State
 
 Seeding is implemented in `prisma/seed.ts`.
