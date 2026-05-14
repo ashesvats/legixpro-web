@@ -138,6 +138,7 @@ model FileNode {
 
   @@unique([parentId, name])
   @@index([parentId, name])
+  @@index([storagePath])
   @@index([type, status])
   @@index([uploadedByUserId])
 }

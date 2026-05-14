@@ -58,6 +58,15 @@ Current behavior:
 Important rule:
 
 - Renaming a catalog node changes only `FileNode.name`; it does not rename the physical file on disk.
+- Catalog names are individual path segments. File and folder names must not contain path separators, and `.` / `..` are rejected as reserved segments.
+
+## Path Lookup and Indexing
+
+- Logical application paths are resolved segment-by-segment through `FileNode(parentId, name)`.
+- `nodePathExists()` and `getNodeByPath()` accept slash-delimited paths such as `/Workspace Files/Statements/Q1.pdf`.
+- Path resolution checks ACL access on each segment before continuing, so it does not expose inaccessible ancestors.
+- `@@unique([parentId, name])` is the primary lookup structure for logical catalog paths.
+- `@@index([storagePath])` supports exact lookups by persisted disk-relative file path when needed.
 
 ## Service Boundaries
 
@@ -74,6 +83,8 @@ Primary responsibilities:
   - `getFolderById(folderId, userContext)`
   - `listFolderChildren(folderId, userContext)`
   - `getNodePath(nodeId, userContext)`
+  - `getNodeByPath(nodePath, userContext)`
+  - `nodePathExists(nodePath, userContext)`
   - `getNodeById(nodeId, userContext)`
 - catalog mutations
   - `createFolder(input, userContext)`

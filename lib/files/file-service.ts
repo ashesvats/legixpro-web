@@ -65,7 +65,46 @@ type LogAccessInput = {
   metadata?: Prisma.InputJsonValue;
 };
 
+type PathLookupOptions = {
+  expectedType?: FileNode['type'];
+};
+
+type ResolvedPathNode = Pick<FileNode, 'id' | 'parentId' | 'type'>;
+
 const CAPABILITY_ORDER: FileCapability[] = ['view', 'upload', 'download', 'delete', 'manage'];
+const NODE_PATH_SEPARATOR_PATTERN = /[\\/]/;
+
+function normalizeNodeName(name: string): string {
+  const normalizedName = name.trim();
+
+  if (normalizedName.length === 0) {
+    throw new Error('File and folder names cannot be empty.');
+  }
+
+  if (NODE_PATH_SEPARATOR_PATTERN.test(normalizedName)) {
+    throw new Error('File and folder names cannot contain path separators.');
+  }
+
+  if (normalizedName === '.' || normalizedName === '..') {
+    throw new Error('Reserved path segments are not allowed.');
+  }
+
+  return normalizedName;
+}
+
+function normalizeNodePath(nodePath: string): string[] {
+  const trimmedPath = nodePath.trim();
+
+  if (trimmedPath.length === 0) {
+    throw new Error('Path is required.');
+  }
+
+  return trimmedPath
+    .split(NODE_PATH_SEPARATOR_PATTERN)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0)
+    .map((segment) => normalizeNodeName(segment));
+}
 
 function hasAnyPlatformPermission(userContext: FileUserContext, required: string[]): boolean {
   return required.some((permission) => userContext.permissions.includes(permission));
@@ -191,6 +230,29 @@ async function getNodeLineage(nodeId: string): Promise<LineageNode[]> {
   return lineage;
 }
 
+async function findPathSegmentNode(parentId: string | null, name: string): Promise<ResolvedPathNode | null> {
+  const matches = await prisma.fileNode.findMany({
+    where: {
+      parentId,
+      name,
+      status: 'ACTIVE',
+    },
+    select: {
+      id: true,
+      parentId: true,
+      type: true,
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 2,
+  });
+
+  if (matches.length > 1) {
+    throw new Error(`Path segment "${name}" is ambiguous.`);
+  }
+
+  return matches[0] ?? null;
+}
+
 async function resolveNodePermission(
   nodeId: string,
   capability: FileCapability,
@@ -286,6 +348,29 @@ async function assertNodeAccess(nodeId: string, userContext: FileUserContext, ca
   if (!hasAccess) {
     throw new ForbiddenError('Access denied for this node.');
   }
+}
+
+async function resolvePathNode(nodePath: string, userContext: FileUserContext): Promise<ResolvedPathNode | null> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('view'))) {
+    throw new ForbiddenError('Missing files:view permission.');
+  }
+
+  const pathSegments = normalizeNodePath(nodePath);
+  let currentParentId: string | null = null;
+  let resolvedNode: ResolvedPathNode | null = null;
+
+  for (const segment of pathSegments) {
+    const nextNode = await findPathSegmentNode(currentParentId, segment);
+    if (!nextNode) {
+      return null;
+    }
+
+    await assertNodeAccess(nextNode.id, userContext, 'view');
+    resolvedNode = nextNode;
+    currentParentId = nextNode.id;
+  }
+
+  return resolvedNode;
 }
 
 export async function getRootNodes(userContext: FileUserContext): Promise<FileNodeItem[]> {
@@ -386,17 +471,17 @@ export async function getNodePath(nodeId: string, userContext: FileUserContext):
   let currentId: string | null = nodeId;
 
   while (currentId) {
-    const node = await prisma.fileNode.findUnique({
+    const currentNode: Pick<FileNode, 'id' | 'name' | 'parentId'> | null = await prisma.fileNode.findUnique({
       where: { id: currentId },
       select: { id: true, name: true, parentId: true },
     });
 
-    if (!node) {
+    if (!currentNode) {
       break;
     }
 
-    pathItems.push({ id: node.id, name: node.name });
-    currentId = node.parentId;
+    pathItems.push({ id: currentNode.id, name: currentNode.name });
+    currentId = currentNode.parentId;
   }
 
   pathItems.reverse();
@@ -408,6 +493,42 @@ export async function getNodePath(nodeId: string, userContext: FileUserContext):
   return pathItems;
 }
 
+export async function nodePathExists(
+  nodePath: string,
+  userContext: FileUserContext,
+  options?: PathLookupOptions,
+): Promise<boolean> {
+  const resolvedNode = await resolvePathNode(nodePath, userContext);
+
+  if (!resolvedNode) {
+    return false;
+  }
+
+  if (options?.expectedType && resolvedNode.type !== options.expectedType) {
+    return false;
+  }
+
+  return true;
+}
+
+export async function getNodeByPath(
+  nodePath: string,
+  userContext: FileUserContext,
+  options?: PathLookupOptions,
+): Promise<FileNodeItem | null> {
+  const resolvedNode = await resolvePathNode(nodePath, userContext);
+
+  if (!resolvedNode) {
+    return null;
+  }
+
+  if (options?.expectedType && resolvedNode.type !== options.expectedType) {
+    return null;
+  }
+
+  return getNodeById(resolvedNode.id, userContext);
+}
+
 export async function createFolder(input: CreateFolderInput, userContext: FileUserContext): Promise<FileNodeItem> {
   if (input.parentId) {
     await assertNodeAccess(input.parentId, userContext, 'upload');
@@ -415,10 +536,12 @@ export async function createFolder(input: CreateFolderInput, userContext: FileUs
     throw new ForbiddenError('Missing files:upload permission.');
   }
 
+  const name = normalizeNodeName(input.name);
+
   const folder = await prisma.fileNode.create({
     data: {
       type: 'FOLDER',
-      name: input.name,
+      name,
       parentId: input.parentId ?? null,
       metadata: input.metadata,
       uploadedAt: new Date(),
@@ -442,11 +565,13 @@ export async function createFolder(input: CreateFolderInput, userContext: FileUs
 export async function createFileReference(input: CreateFileReferenceInput, userContext: FileUserContext): Promise<FileNodeItem> {
   await assertNodeAccess(input.parentId, userContext, 'upload');
 
+  const name = normalizeNodeName(input.name);
+
   const file = await prisma.fileNode.create({
     data: {
       type: 'FILE',
       parentId: input.parentId,
-      name: input.name,
+      name,
       storagePath: input.storagePath,
       mimeType: input.mimeType,
       extension: input.extension ?? null,
@@ -477,9 +602,11 @@ export async function renameNode(nodeId: string, name: string, userContext: File
     throw new ForbiddenError('Access denied for rename operation.');
   }
 
+  const normalizedName = normalizeNodeName(name);
+
   await prisma.fileNode.update({
     where: { id: nodeId },
-    data: { name },
+    data: { name: normalizedName },
   });
 }
 
@@ -489,10 +616,12 @@ export async function updateFileMetadata(fileId: string, input: UpdateFileMetada
     throw new ForbiddenError('Access denied for file metadata update.');
   }
 
+  const normalizedName = typeof input.name === 'string' ? normalizeNodeName(input.name) : undefined;
+
   await prisma.fileNode.update({
     where: { id: fileId },
     data: {
-      name: input.name,
+      name: normalizedName,
       metadata: input.metadata,
     },
   });
