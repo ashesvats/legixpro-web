@@ -53,6 +53,7 @@ import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
 import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
 import { TemplateWorkbenchTopBar } from "./TemplateWorkbenchTopBar";
+import { DataSourceConfigurationPanel } from "./DataSourceConfigurationPanel";
 import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
 import type { SidebarTabId, VersionOption } from "./template-workbench.types";
@@ -100,7 +101,7 @@ const getInitials = (session: AuthSession) => {
     return (initials || session.user.email.slice(0, 2)).toUpperCase();
 };
 
-const nonTemplateTabs: Array<Exclude<SidebarTabId, "template">> = ["components", "assets", "data", "errors", "history", "assistant", "settings"];
+const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "data">> = ["components", "assets", "errors", "history", "assistant", "settings"];
 
 export function TemplateWorkbench({
     session,
@@ -274,6 +275,50 @@ export function TemplateWorkbench({
         const next = buildPipeline(source, dataSource);
         setPipeline(next);
         setStatusMessage("Preview refreshed");
+    };
+
+    const saveDataSourceConfiguration = async (nextDataSource: string) => {
+        if (isMutating) {
+            return false;
+        }
+
+        if (!isEditing) {
+            setStatusMessage("Switch to Edit Mode before saving data source configuration.");
+            return false;
+        }
+
+        const nextPipeline = buildPipeline(source, nextDataSource);
+        setPipeline(nextPipeline);
+
+        const nextErrorCount = [...nextPipeline.dataDiagnostics, ...nextPipeline.diagnostics]
+            .filter((diagnostic) => diagnostic.severity === "error").length;
+
+        if (nextErrorCount > 0) {
+            setStatusMessage("Fix validation errors before saving data source configuration.");
+            return false;
+        }
+
+        setIsMutating(true);
+        setStatusMessage("Saving data source configuration...");
+
+        try {
+            const response = await updateTemplateDraft({ templateId, source, dataSource: nextDataSource, baseVersion: version });
+
+            if (!response.success) {
+                setStatusMessage(response.error === "No changes to save." ? "No data source changes to save." : response.error);
+                return response.error === "No changes to save.";
+            }
+
+            setDraft((value) => ({ ...value, dataSource: nextDataSource }));
+            setVersion(response.data.version);
+            setWorkflowStatus(response.data.status);
+            setSelectedVersionSlot("current");
+            setStatusMessage("Data source configuration saved");
+            router.refresh();
+            return true;
+        } finally {
+            setIsMutating(false);
+        }
     };
 
     const submitForApproval = async () => {
@@ -654,7 +699,17 @@ export function TemplateWorkbench({
                             />
                         </TabsContent>
 
-                        {nonTemplateTabs.map((tab) => (
+                        <TabsContent value="data" className="mt-0 h-full min-h-0">
+                            <DataSourceConfigurationPanel
+                                key={dataSource}
+                                dataSource={dataSource}
+                                readOnly={!isEditing}
+                                isSaving={isMutating}
+                                onSaveConfiguration={saveDataSourceConfiguration}
+                            />
+                        </TabsContent>
+
+                        {placeholderTabs.map((tab) => (
                             <TabsContent key={tab} value={tab} className="mt-0 h-full min-h-0">
                                 <TemplateSidebarTabPanel title={tab[0].toUpperCase() + tab.slice(1)} description={sidebarTabDescriptions[tab]} />
                             </TabsContent>

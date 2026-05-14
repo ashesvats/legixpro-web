@@ -41,6 +41,23 @@ Source of truth: `prisma/schema.prisma`, `app/actions/template_actions.ts`.
 
 ## Template Features
 
+### Data Source Configuration
+
+The template editor includes a guided Data Sources tab for configuring CSV-backed template inputs. The configuration is saved inside the template `dataSource` JSON under the reserved `__dataSourceConfiguration` key so existing preview sample data remains available to the DSL validator and renderer.
+
+Current datasource UI supports:
+
+- master dataset CSV configuration
+- transaction dataset CSV configuration
+- static or dynamic file path templates
+- `{date}`, `{month}`, and `{year}` variable insertion
+- sample path preview with date format selection
+- header detection from the current sample JSON
+- master primary key to transaction foreign key mapping
+- review and save through the template draft workflow
+
+File existence and CSV accessibility checks are represented by client-side validation states in this iteration. Runtime execution should resolve dynamic paths, check file access, validate CSV structure, and log operational errors server-side when backend execution is added.
+
 ### Versions
 
 - New templates start at version `1` in `DRAFT`.

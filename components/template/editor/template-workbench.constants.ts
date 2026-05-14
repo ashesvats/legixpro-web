@@ -20,7 +20,7 @@ export const statusLabelMap: Record<TemplateStatusView, string> = {
 
 export const sidebarTabItems: Array<{ id: SidebarTabId; label: string; icon: IconSvgElement }> = [
     { id: "template", label: "Template", icon: ComponentIcon },
-    { id: "components", label: "Components", icon: ComponentIcon },
+    // { id: "components", label: "Components", icon: ComponentIcon },
     { id: "assets", label: "Assets", icon: Image01Icon },
     { id: "data", label: "Data Sources", icon: Database01Icon },
     { id: "errors", label: "Errors", icon: AlertCircleIcon },
