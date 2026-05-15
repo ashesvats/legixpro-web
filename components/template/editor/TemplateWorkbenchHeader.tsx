@@ -32,6 +32,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { statusLabelMap } from "./template-workbench.constants";
 import type { VersionOption, VersionSlot } from "./template-workbench.types";
+import { useRouter } from "next/navigation";
 
 type TemplateWorkbenchHeaderProps = {
     templateName: string;
@@ -80,12 +81,18 @@ export function TemplateWorkbenchHeader({
     onDownloadPdf,
     onArchive,
 }: TemplateWorkbenchHeaderProps) {
+    const router = useRouter();
     return (
         <section className="flex shrink-0 items-start justify-between gap-4 border-b bg-background px-5 py-4">
             <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
+                    <Button variant="outline" size="lg" onClick={() => {
+                        router.push("/template");
+                    }}>
+                        <HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" size={128} />
+                    </Button>
                     <h1 className="truncate text-2xl font-semibold tracking-normal">{templateName}</h1>
-                    <Button variant="ghost" size="icon" aria-label="Rename template">
+                    <Button variant="link" size="icon" aria-label="Rename template" >
                         <HugeiconsIcon icon={PencilEdit02Icon} />
                     </Button>
                     <Select value={effectiveSelectedVersionSlot} onValueChange={(value) => onVersionSlotChange(value as VersionSlot)}>
@@ -102,17 +109,10 @@ export function TemplateWorkbenchHeader({
                     </Select>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-emerald-500" />
-                        {statusLabelMap[activeVersionStatus]}
-                    </span>
-                    <span>•</span>
-                    <span>{statusMessage}</span>
-                    {revisionQuery ? <Badge variant="outline">route v={revisionQuery}</Badge> : null}
-                    <Badge variant="outline">v{version}</Badge>
-                    {templateLabels.map((label) => (
-                        <Badge key={label} variant="secondary">{label}</Badge>
-                    ))}
+
+                    {/* <span>{statusMessage}</span> */}
+
+
                 </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">

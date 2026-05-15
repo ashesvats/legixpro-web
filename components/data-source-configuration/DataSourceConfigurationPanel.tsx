@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
     ArrowRight01Icon,
-    Calendar01Icon,
     CheckmarkCircle01Icon,
     Database01Icon,
     FileValidationIcon,
@@ -24,8 +23,6 @@ import {
     deriveHeaders,
     emptyValidation,
     extractDataSourceConfiguration,
-    formatSampleDate,
-    resolvePathTemplate,
     wizardSteps,
     writeDataSourceConfiguration,
 } from '@/components/data-source-configuration/data-source-configuration.utils';
@@ -64,6 +61,9 @@ export function DataSourceConfigurationPanel({
     dataSource,
     readOnly,
     isSaving,
+    primaryActionLabel = 'Save Configuration',
+    savingActionLabel = 'Saving...',
+    successMessage = 'Data source configuration saved.',
     onSaveConfiguration,
 }: DataSourceConfigurationPanelProps) {
     const { checkPathExists, isCheckingPath } = useFiles();
@@ -81,7 +81,7 @@ export function DataSourceConfigurationPanel({
                 ...current.sources,
                 [datasetId]: {
                     ...nextDataset,
-                    resolvedSamplePath: resolvePathTemplate(nextDataset.pathTemplate, nextDataset.dateFormat),
+                    resolvedSamplePath: nextDataset.resolvedSamplePath,
                 },
             },
         }));
@@ -95,7 +95,7 @@ export function DataSourceConfigurationPanel({
 
     const validateDatasetStep = async (datasetId: DatasetId) => {
         const dataset = config.sources[datasetId];
-        const resolvedPath = resolvePathTemplate(dataset.pathTemplate, dataset.dateFormat).trim();
+        const resolvedPath = dataset.resolvedSamplePath.trim();
         const headers = datasetHeaders(dataset, dataSource);
 
         let result: DatasetValidation;
@@ -216,13 +216,14 @@ export function DataSourceConfigurationPanel({
         const saved = await onSaveConfiguration(writeDataSourceConfiguration(dataSource, nextConfig));
         if (saved) {
             setConfig(nextConfig);
-            const message = 'Data source configuration saved.';
+            const message = successMessage;
             setLocalMessage(message);
             toast.success('Configuration saved', { description: message });
         }
     };
 
     const canSave = !readOnly && !isSaving && !isCheckingPath;
+    const saveLabel = isSaving || isCheckingPath ? savingActionLabel : primaryActionLabel;
 
     const renderStepContent = () => {
         if (activeStep === 'sourceType') {
@@ -288,7 +289,7 @@ export function DataSourceConfigurationPanel({
                     </div>
                     <Button type="button" onClick={saveConfiguration} disabled={!canSave}>
                         <HugeiconsIcon icon={FloppyDiskIcon} data-icon="inline-start" />
-                        {isSaving || isCheckingPath ? 'Saving...' : 'Save Configuration'}
+                        {saveLabel}
                     </Button>
                 </div>
             </div>
@@ -339,10 +340,7 @@ export function DataSourceConfigurationPanel({
                     {renderStepContent()}
 
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <HugeiconsIcon icon={Calendar01Icon} />
-                            Preview date: {formatSampleDate('DD-MM-YY')}
-                        </div>
+                        <div />
                         <div className="flex items-center gap-2">
                             <Button type="button" variant="outline" onClick={goBack} disabled={currentStepIndex === 0 || isCheckingPath}>
                                 Back
@@ -354,7 +352,7 @@ export function DataSourceConfigurationPanel({
                             ) : (
                                 <Button type="button" onClick={saveConfiguration} disabled={!canSave}>
                                     <HugeiconsIcon icon={FloppyDiskIcon} data-icon="inline-start" />
-                                    {isSaving || isCheckingPath ? 'Saving...' : 'Confirm & Save'}
+                                    {saveLabel}
                                 </Button>
                             )}
                         </div>

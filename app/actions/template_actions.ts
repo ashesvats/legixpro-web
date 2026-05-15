@@ -4,15 +4,67 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireAccessPolicy } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import type { Prisma } from '@/lib/generated/prisma/client';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
-import { sampleData, sampleTemplate } from '@/components/template/editor/samples';
+import { getFileUserContext } from '@/lib/files/file-user-context';
+import { nodePathExists, readFileNodeTextPreview } from '@/lib/files/file-service';
+import { sampleTemplate } from '@/components/template/editor/samples';
 import { parseDsl } from '@/components/template/editor/dsl/parser';
 import { validateAst } from '@/components/template/editor/dsl/validator';
 import type { StatementData } from '@/components/template/editor/dsl/types';
+import { DATA_SOURCE_CONFIG_KEY } from '@/components/data-source-configuration/data-source-configuration.types';
+import { extractDataSourceConfiguration, parseCsvHeaderLine } from '@/components/data-source-configuration/data-source-configuration.utils';
+import type { CsvDatasetConfig, DatasetId, TemplateDataSourceConfiguration } from '@/components/data-source-configuration/data-source-configuration.types';
 
 const createTemplateSchema = z.object({
   name: z.string().trim().min(1, 'Template name is required').max(120, 'Template name is too long.'),
   labels: z.array(z.string().trim().min(1).max(40)).min(1, 'At least one label is required.').max(10),
+  dataSource: z.string().min(2, 'Data source configuration is required.'),
+});
+
+const pathSegmentSchema = z.object({
+  id: z.string().trim().min(1),
+  currentValue: z.string(),
+  isDynamic: z.boolean(),
+  parameterName: z.string(),
+  pattern: z.enum(['YYYY-MM-DD', 'YYYYMMDD', 'MM-DD', 'MMDD', 'DD-MM-YYYY', 'DD-MM-YY']).optional(),
+});
+
+const csvConfigSchema = z.object({
+  delimiter: z.string().min(1).max(8),
+  textQualifier: z.string().max(4),
+  escapeCharacter: z.string().max(4),
+});
+
+const datasetConfigSchema = z.object({
+  id: z.enum(['master', 'transaction']),
+  label: z.string().trim().min(1),
+  fileType: z.literal('csv'),
+  pathType: z.enum(['static', 'dynamic']),
+  sampleFileNodeId: z.string().cuid('Select the current managed CSV file again.'),
+  sampleFileName: z.string().trim().min(1, 'Selected CSV file name is required.'),
+  sampleFilePath: z.string().trim().min(1, 'Selected CSV file path is required.'),
+  pathTemplate: z.string().trim().min(1, 'CSV path template is required.'),
+  pathSegments: z.array(pathSegmentSchema).min(1, 'CSV path segments are required.'),
+  dateVariable: z.literal('date'),
+  dateFormat: z.enum(['DD-MM-YY', 'DD-MM-YYYY', 'YYYY-MM-DD']),
+  resolvedSamplePath: z.string().trim().min(1, 'Resolved CSV path is required.'),
+  detectedHeaders: z.array(z.string().trim().min(1)).min(1, 'CSV headers must be detected before creating a template.'),
+  csv: csvConfigSchema,
+});
+
+const dataSourceConfigurationSchema = z.object({
+  version: z.literal(1),
+  sourceType: z.literal('csv'),
+  sources: z.object({
+    master: datasetConfigSchema.extend({ id: z.literal('master') }),
+    transaction: datasetConfigSchema.extend({ id: z.literal('transaction') }),
+  }),
+  keyMapping: z.object({
+    masterPrimaryKey: z.string().trim().min(1, 'Master primary key is required.'),
+    transactionForeignKey: z.string().trim().min(1, 'Transaction foreign key is required.'),
+  }),
+  updatedAt: z.string().optional(),
 });
 
 const templateIdSchema = z.object({
@@ -89,6 +141,87 @@ function normalizeLabels(rawLabels: unknown): string[] {
     .filter((label): label is string => typeof label === 'string')
     .map((label) => label.trim())
     .filter((label) => label.length > 0);
+}
+
+function parseDataSourceJson(dataSource: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(dataSource) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+function getHeaderLine(content: string): string {
+  return content.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
+}
+
+function sameHeaders(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((header, index) => header === right[index]);
+}
+
+async function validateDatasetConfiguration(datasetId: DatasetId, dataset: CsvDatasetConfig): Promise<string | null> {
+  if (!dataset.resolvedSamplePath.toLowerCase().endsWith('.csv')) {
+    return `${dataset.label} must resolve to a CSV file.`;
+  }
+
+  const userContext = await getFileUserContext();
+  const exists = await nodePathExists(dataset.resolvedSamplePath, userContext, { expectedType: 'FILE' });
+  if (!exists) {
+    return `${dataset.label} resolved path does not exist in managed storage.`;
+  }
+
+  try {
+    const preview = await readFileNodeTextPreview(dataset.sampleFileNodeId, userContext);
+    const currentHeaders = parseCsvHeaderLine(getHeaderLine(preview), dataset.csv);
+    if (currentHeaders.length === 0) {
+      return `${dataset.label} has no readable CSV headers.`;
+    }
+
+    if (!sameHeaders(dataset.detectedHeaders, currentHeaders)) {
+      return `${dataset.label} headers changed. Select the CSV file again before creating the template.`;
+    }
+  } catch {
+    return `${dataset.label} could not be read from managed storage.`;
+  }
+
+  if (datasetId === 'master' && dataset.id !== 'master') {
+    return 'Master dataset configuration is invalid.';
+  }
+
+  if (datasetId === 'transaction' && dataset.id !== 'transaction') {
+    return 'Transaction dataset configuration is invalid.';
+  }
+
+  return null;
+}
+
+async function validateDataSourceConfiguration(config: TemplateDataSourceConfiguration): Promise<string | null> {
+  const parsed = dataSourceConfigurationSchema.safeParse(config);
+  if (!parsed.success) {
+    return parsed.error.issues[0]?.message ?? 'Invalid data source configuration.';
+  }
+
+  const masterError = await validateDatasetConfiguration('master', parsed.data.sources.master);
+  if (masterError) {
+    return masterError;
+  }
+
+  const transactionError = await validateDatasetConfiguration('transaction', parsed.data.sources.transaction);
+  if (transactionError) {
+    return transactionError;
+  }
+
+  const { masterPrimaryKey, transactionForeignKey } = parsed.data.keyMapping;
+  if (!parsed.data.sources.master.detectedHeaders.includes(masterPrimaryKey)) {
+    return 'Master primary key must exist in detected master headers.';
+  }
+
+  if (!parsed.data.sources.transaction.detectedHeaders.includes(transactionForeignKey)) {
+    return 'Transaction foreign key must exist in detected transaction headers.';
+  }
+
+  return null;
 }
 
 function mapTemplateStatus(status: string): TemplateStatusView {
@@ -193,24 +326,53 @@ export async function createTemplate(input: unknown): Promise<ActionResponse<{ i
     return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid template input.' };
   }
 
-  const template = await prisma.template.create({
-    data: {
-      name: parsed.data.name,
-      labels: parsed.data.labels,
-      source: sampleTemplate,
-      dataSource: JSON.stringify(sampleData, null, 2),
-      status: 'DRAFT',
-      version: 1,
-      createdByUserId: session.user.id,
-      updatedByUserId: session.user.id,
-    },
-    select: {
-      id: true,
-      version: true,
-    },
+  const dataSourceJson = parseDataSourceJson(parsed.data.dataSource);
+  if (!dataSourceJson || !dataSourceJson[DATA_SOURCE_CONFIG_KEY]) {
+    return { success: false, error: 'Complete and validate data source configuration before creating a statement template.' };
+  }
+
+  const dataSourceConfiguration = extractDataSourceConfiguration(parsed.data.dataSource);
+  const dataSourceError = await validateDataSourceConfiguration(dataSourceConfiguration);
+  if (dataSourceError) {
+    return { success: false, error: dataSourceError };
+  }
+
+  const dataSource = JSON.stringify({
+    ...dataSourceJson,
+    [DATA_SOURCE_CONFIG_KEY]: dataSourceConfiguration,
+  }, null, 2);
+
+  const template = await prisma.$transaction(async (tx) => {
+    const configuration = await tx.dataSourceConfiguration.create({
+      data: {
+        sourceType: dataSourceConfiguration.sourceType,
+        configuration: dataSourceConfiguration as unknown as Prisma.InputJsonValue,
+        masterFileNodeId: dataSourceConfiguration.sources.master.sampleFileNodeId,
+        transactionFileNodeId: dataSourceConfiguration.sources.transaction.sampleFileNodeId,
+      },
+      select: { id: true },
+    });
+
+    return tx.template.create({
+      data: {
+        name: parsed.data.name,
+        labels: parsed.data.labels,
+        source: sampleTemplate,
+        dataSource,
+        dataSourceConfigurationId: configuration.id,
+        status: 'DRAFT',
+        version: 1,
+        createdByUserId: session.user.id,
+        updatedByUserId: session.user.id,
+      },
+      select: {
+        id: true,
+        version: true,
+      },
+    });
   });
 
-  revalidatePath('/template');
+  revalidatePath('/statement-template');
   return { success: true, data: { id: template.id, version: template.version } };
 }
 
@@ -266,8 +428,8 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
     },
   });
 
-  revalidatePath('/template');
-  revalidatePath(`/template/${parsed.data.templateId}/edit`);
+  revalidatePath('/statement-template');
+  revalidatePath(`/statement-template/${parsed.data.templateId}/edit`);
 
   return {
     success: true,
@@ -309,8 +471,8 @@ export async function requestTemplateApproval(input: unknown): Promise<ActionRes
     select: { status: true },
   });
 
-  revalidatePath('/template');
-  revalidatePath(`/template/${parsed.data.templateId}/edit`);
+  revalidatePath('/statement-template');
+  revalidatePath(`/statement-template/${parsed.data.templateId}/edit`);
 
   return { success: true, data: { status: mapTemplateStatus(updated.status) } };
 }
@@ -348,8 +510,8 @@ export async function approveTemplate(input: unknown): Promise<ActionResponse<{ 
     select: { status: true },
   });
 
-  revalidatePath('/template');
-  revalidatePath(`/template/${parsed.data.templateId}/edit`);
+  revalidatePath('/statement-template');
+  revalidatePath(`/statement-template/${parsed.data.templateId}/edit`);
 
   return { success: true, data: { status: mapTemplateStatus(updated.status) } };
 }

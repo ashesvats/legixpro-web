@@ -13,6 +13,7 @@ A template consists of:
 - metadata stored in the `Template` record
 - DSL source stored in `source`
 - sample JSON stored in `dataSource`
+- a linked `DataSourceConfiguration` record for statement templates created through the dedicated create flow
 
 The current system is code-first. Templates are written in the LedgixPro HTML-like DSL and previewed through the template editor.
 
@@ -27,6 +28,7 @@ Use this as the minimum database shape to understand template behavior. Do not t
 | `labels` | JSON array of searchable labels/tags used to classify templates |
 | `source` | Template DSL source |
 | `dataSource` | Sample JSON used for preview and validation |
+| `dataSourceConfigurationId` | Optional one-to-one link to the validated datasource configuration record used when the statement template was created |
 | `status` | Workflow state: `DRAFT`, `PENDING_APPROVAL`, `PUBLISHED`, `ARCHIVED` |
 | `version` | Monotonic version number |
 | `approvalRequestedAt` | Set when a draft is submitted for approval |
@@ -43,7 +45,9 @@ Source of truth: `prisma/schema.prisma`, `app/actions/template_actions.ts`.
 
 ### Data Source Configuration
 
-The template editor includes a guided Data Sources tab for configuring CSV-backed template inputs. The configuration is saved inside the template `dataSource` JSON under the reserved `__dataSourceConfiguration` key so existing preview sample data remains available to the DSL validator and renderer.
+Statement template creation starts at `/statement-template/create`. The user must enter a name, labels, and a valid data source configuration before a draft template can be created. The create action validates the source files and key mapping, creates the linked `DataSourceConfiguration` record, and creates the draft template in one transaction.
+
+The template editor includes a guided Data Sources tab for configuring CSV-backed template inputs. The configuration is saved in the related `DataSourceConfiguration` record during statement-template creation and remains embedded inside the template `dataSource` JSON under the reserved `__dataSourceConfiguration` key so existing preview sample data remains available to the DSL validator and renderer.
 
 Current datasource UI supports:
 
@@ -51,10 +55,11 @@ Current datasource UI supports:
 - master dataset CSV configuration
 - transaction dataset CSV configuration
 - managed-storage CSV selection before dynamic path configuration so headers can be detected from a real catalog file
+- selected managed file ids for master and transaction files so backend execution can fetch the same current files used during validation
 - CSV delimiter, text qualifier, and escape character configuration
-- static or dynamic file path templates built from editable path segments
-- per-segment dynamic parameters that preserve the current selected path value in the UI
-- resolved path preview with date format selection
+- static or dynamic file path templates built from automatically detected date-pattern segments
+- dynamic date placeholders such as `{YYYY-MM-DD}` and `{MM-DD}` that preserve the current selected path value in the UI
+- resolved path preview based on the selected file's current segment values
 - resolved catalog path validation through the files module
 - master primary key to transaction foreign key mapping
 - review and save through the template draft workflow
@@ -81,7 +86,7 @@ Current workflow states:
 
 Current transitions:
 
-1. `createTemplate` creates `DRAFT v1`.
+1. `createTemplate` validates and saves data source configuration, then creates `DRAFT v1`.
 2. `updateTemplateDraft` saves source or sample-data changes, increments version, and keeps the template in `DRAFT`.
 3. `requestTemplateApproval` moves `DRAFT` to `PENDING_APPROVAL` and sets `approvalRequestedAt`.
 4. `approveTemplate` moves `PENDING_APPROVAL` to `PUBLISHED` and sets both `approvedAt` and `publishedAt`.

@@ -78,27 +78,47 @@ model User {
 }
 
 model Template {
-  id                  String         @id @default(cuid())
-  name                String
-  labels              Json
-  source              String
-  dataSource          String
-  status              TemplateStatus @default(DRAFT)
-  version             Int            @default(1)
-  approvalRequestedAt DateTime?
-  approvedAt          DateTime?
-  publishedAt         DateTime?
-  createdByUserId     String
-  updatedByUserId     String
-  createdByUser       User           @relation("TemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  updatedByUser       User           @relation("TemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  id                        String                   @id @default(cuid())
+  name                      String
+  labels                    Json
+  source                    String
+  dataSource                String
+  status                    TemplateStatus           @default(DRAFT)
+  version                   Int                      @default(1)
+  approvalRequestedAt       DateTime?
+  approvedAt                DateTime?
+  publishedAt               DateTime?
+  dataSourceConfigurationId String?                  @unique
+  dataSourceConfiguration   DataSourceConfiguration? @relation(fields: [dataSourceConfigurationId], references: [id], onDelete: Restrict)
+  createdByUserId           String
+  updatedByUserId           String
+  createdByUser             User                     @relation("TemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser             User                     @relation("TemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt                 DateTime                 @default(now())
+  updatedAt                 DateTime                 @updatedAt
 
   @@index([status])
   @@index([updatedAt])
   @@index([createdByUserId])
   @@index([updatedByUserId])
+  @@index([dataSourceConfigurationId])
+}
+
+model DataSourceConfiguration {
+  id                    String    @id @default(cuid())
+  sourceType            String
+  configuration         Json
+  masterFileNodeId      String?
+  transactionFileNodeId String?
+  masterFileNode        FileNode? @relation("DataSourceConfigMasterFile", fields: [masterFileNodeId], references: [id], onDelete: SetNull)
+  transactionFileNode   FileNode? @relation("DataSourceConfigTransactionFile", fields: [transactionFileNodeId], references: [id], onDelete: SetNull)
+  template              Template?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([sourceType])
+  @@index([masterFileNodeId])
+  @@index([transactionFileNodeId])
 }
 
 model Role {
@@ -133,8 +153,10 @@ model FileNode {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
-  accessRules  FileNodeAccessRule[]
-  accessAudits FileNodeAccessAudit[]
+  accessRules                         FileNodeAccessRule[]
+  accessAudits                        FileNodeAccessAudit[]
+  masterDataSourceConfigurations      DataSourceConfiguration[] @relation("DataSourceConfigMasterFile")
+  transactionDataSourceConfigurations DataSourceConfiguration[] @relation("DataSourceConfigTransactionFile")
 
   @@unique([parentId, name])
   @@index([parentId, name])

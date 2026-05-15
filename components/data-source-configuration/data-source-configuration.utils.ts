@@ -1,9 +1,11 @@
+import { isValid, parse as parseDate } from 'date-fns';
 import type {
     CsvDatasetConfig,
     CsvParsingConfig,
     DataSourceType,
     DatasetId,
     DateFormat,
+    DatePathPattern,
     PathSegmentConfig,
     TemplateDataSourceConfiguration,
 } from '@/components/data-source-configuration/data-source-configuration.types';
@@ -20,6 +22,15 @@ export const wizardSteps: Array<{ id: 'sourceType' | 'master' | 'transaction' | 
 ];
 
 export const dateFormats: DateFormat[] = ['DD-MM-YY', 'DD-MM-YYYY', 'YYYY-MM-DD'];
+
+export const DATE_PATH_PATTERNS: Array<{ label: DatePathPattern; value: DatePathPattern; dateFnsFormat: string; expression: RegExp }> = [
+    { label: 'YYYY-MM-DD', value: 'YYYY-MM-DD', dateFnsFormat: 'yyyy-MM-dd', expression: /^\d{4}-\d{2}-\d{2}$/ },
+    { label: 'YYYYMMDD', value: 'YYYYMMDD', dateFnsFormat: 'yyyyMMdd', expression: /^\d{8}$/ },
+    { label: 'MM-DD', value: 'MM-DD', dateFnsFormat: 'MM-dd', expression: /^\d{2}-\d{2}$/ },
+    { label: 'MMDD', value: 'MMDD', dateFnsFormat: 'MMdd', expression: /^\d{4}$/ },
+    { label: 'DD-MM-YYYY', value: 'DD-MM-YYYY', dateFnsFormat: 'dd-MM-yyyy', expression: /^\d{2}-\d{2}-\d{4}$/ },
+    { label: 'DD-MM-YY', value: 'DD-MM-YY', dateFnsFormat: 'dd-MM-yy', expression: /^\d{2}-\d{2}-\d{2}$/ },
+];
 
 export const defaultCsvConfig: CsvParsingConfig = {
     delimiter: ',',
@@ -82,6 +93,23 @@ function sanitizeParameterName(value: string, fallback: string) {
     return normalized || fallback;
 }
 
+function detectDatePathPattern(segment: string): DatePathPattern | undefined {
+    const cleanSegment = segment.trim().replaceAll(/^\/+|\/+$/g, '');
+
+    for (const pattern of DATE_PATH_PATTERNS) {
+        if (!pattern.expression.test(cleanSegment)) {
+            continue;
+        }
+
+        const parsedDate = parseDate(cleanSegment, pattern.dateFnsFormat, SAMPLE_DATE);
+        if (isValid(parsedDate)) {
+            return pattern.value;
+        }
+    }
+
+    return undefined;
+}
+
 export function splitPathSegments(path: string): PathSegmentConfig[] {
     const trimmedPath = path.trim();
     const hasLeadingSlash = trimmedPath.startsWith('/');
@@ -91,12 +119,14 @@ export function splitPathSegments(path: string): PathSegmentConfig[] {
         const tokenMatch = segment.match(/^\{(.+)\}$/);
         const currentValue = tokenMatch ? segment : segment;
         const labelIndex = index + 1;
+        const detectedPattern = tokenMatch ? undefined : detectDatePathPattern(currentValue);
 
         return {
             id: `segment-${labelIndex}-${currentValue || 'empty'}`,
             currentValue: index === 0 && hasLeadingSlash ? `/${currentValue}` : currentValue,
-            isDynamic: Boolean(tokenMatch),
-            parameterName: tokenMatch ? sanitizeParameterName(tokenMatch[1] ?? '', `segment_${labelIndex}`) : '',
+            isDynamic: Boolean(tokenMatch) || Boolean(detectedPattern),
+            parameterName: tokenMatch ? sanitizeParameterName(tokenMatch[1] ?? '', `segment_${labelIndex}`) : detectedPattern ?? '',
+            pattern: detectedPattern,
         };
     });
 }
@@ -105,8 +135,20 @@ export function buildPathTemplateFromSegments(segments: PathSegmentConfig[]) {
     const values = segments
         .map((segment, index) => {
             const cleanedValue = segment.currentValue.trim().replaceAll(/^\/+|\/+$/g, '');
-            const value = segment.isDynamic ? `{${sanitizeParameterName(segment.parameterName, `segment_${index + 1}`)}}` : cleanedValue;
+            const placeholder = segment.pattern ?? sanitizeParameterName(segment.parameterName, `segment_${index + 1}`);
+            const value = segment.isDynamic ? `{${placeholder}}` : cleanedValue;
             return index === 0 && segment.currentValue.trim().startsWith('/') ? `/${value}` : value;
+        })
+        .filter((value) => value.length > 0 && value !== '/');
+
+    return values.join('/').replaceAll(/\/+/g, '/');
+}
+
+export function resolvePathFromSegments(segments: PathSegmentConfig[]) {
+    const values = segments
+        .map((segment, index) => {
+            const cleanedValue = segment.currentValue.trim().replaceAll(/^\/+|\/+$/g, '');
+            return index === 0 && segment.currentValue.trim().startsWith('/') ? `/${cleanedValue}` : cleanedValue;
         })
         .filter((value) => value.length > 0 && value !== '/');
 
@@ -150,7 +192,6 @@ export function deriveHeaders(dataSource: string, datasetId: DatasetId) {
 
 function createDatasetConfig(datasetId: DatasetId, dataSource: string): CsvDatasetConfig {
     const label = datasetId === 'master' ? 'Master Data Source' : 'Transaction Data Source';
-    const filename = datasetId === 'master' ? 'master.csv' : 'transactions.csv';
     const sampleFilePath = '';
     const pathSegments = splitPathSegments(sampleFilePath);
 
@@ -159,6 +200,7 @@ function createDatasetConfig(datasetId: DatasetId, dataSource: string): CsvDatas
         label,
         fileType: 'csv',
         pathType: 'static',
+        sampleFileNodeId: '',
         sampleFileName: '',
         sampleFilePath,
         pathTemplate: '',
@@ -194,20 +236,27 @@ function normalizeDatasetConfig(raw: unknown, datasetId: DatasetId, dataSource: 
     const pathTemplate = typeof source.pathTemplate === 'string' && source.pathTemplate.trim()
         ? source.pathTemplate
         : fallback.pathTemplate;
-    const dateFormat = dateFormats.includes(source.dateFormat as DateFormat) ? source.dateFormat as DateFormat : fallback.dateFormat;
     const pathSegments = Array.isArray(source.pathSegments) && source.pathSegments.length > 0
-        ? source.pathSegments.filter((segment): segment is PathSegmentConfig => Boolean(segment) && typeof segment.currentValue === 'string')
+        ? source.pathSegments
+            .filter((segment): segment is PathSegmentConfig => Boolean(segment) && typeof segment.currentValue === 'string')
+            .map((segment) => ({
+                ...segment,
+                pattern: segment.pattern ?? detectDatePathPattern(segment.currentValue),
+                isDynamic: Boolean(segment.isDynamic) || Boolean(segment.pattern) || Boolean(detectDatePathPattern(segment.currentValue)),
+            }))
         : splitPathSegments(pathTemplate);
+    const dateFormat = dateFormats.includes(source.dateFormat as DateFormat) ? source.dateFormat as DateFormat : fallback.dateFormat;
 
     return {
         ...fallback,
         pathType: source.pathType === 'static' || source.pathType === 'dynamic' ? source.pathType : fallback.pathType,
+        sampleFileNodeId: typeof source.sampleFileNodeId === 'string' ? source.sampleFileNodeId : fallback.sampleFileNodeId,
         sampleFileName: typeof source.sampleFileName === 'string' ? source.sampleFileName : fallback.sampleFileName,
         sampleFilePath: typeof source.sampleFilePath === 'string' ? source.sampleFilePath : pathTemplate,
         pathTemplate,
         pathSegments,
         dateFormat,
-        resolvedSamplePath: resolvePathTemplate(pathTemplate, dateFormat),
+        resolvedSamplePath: resolvePathFromSegments(pathSegments),
         detectedHeaders: Array.isArray(source.detectedHeaders) && source.detectedHeaders.every((item) => typeof item === 'string')
             ? source.detectedHeaders
             : fallback.detectedHeaders,
@@ -310,6 +359,6 @@ export function updateDatasetPathSegments(dataset: CsvDatasetConfig, pathSegment
         pathType: hasDynamicSegment ? 'dynamic' : 'static',
         pathSegments,
         pathTemplate,
-        resolvedSamplePath: resolvePathTemplate(pathTemplate, dataset.dateFormat),
+        resolvedSamplePath: resolvePathFromSegments(pathSegments),
     };
 }

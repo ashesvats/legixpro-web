@@ -8,22 +8,22 @@ import { previewFileHeadersAction } from '@/app/actions/file_actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Toggle } from '@/components/ui/toggle';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { CsvOptionsDialog } from '@/components/data-source-configuration/CsvOptionsDialog';
 import { DatasetStatusBadge, HeaderBadges } from '@/components/data-source-configuration/DataSourceShared';
 import {
-    resolvePathTemplate,
+    DATE_PATH_PATTERNS,
+    resolvePathFromSegments,
     splitPathSegments,
     updateDatasetPathSegments,
 } from '@/components/data-source-configuration/data-source-configuration.utils';
 import type {
     CsvDatasetConfig,
     DatasetValidation,
-    DateFormat,
+    DatePathPattern,
     PathSegmentConfig,
 } from '@/components/data-source-configuration/data-source-configuration.types';
 import { openStorageFileSelector } from '@/stores/storageFileSelectorStore';
@@ -36,11 +36,12 @@ type DatasetSourceStepProps = {
     onChange: (next: CsvDatasetConfig) => void;
 };
 
-function normalizeSegment(segment: PathSegmentConfig, index: number): PathSegmentConfig {
-    const parameterName = segment.parameterName.trim() || `segment_${index + 1}`;
+function normalizeSegment(segment: PathSegmentConfig): PathSegmentConfig {
+    const pattern = segment.pattern ?? 'YYYY-MM-DD';
     return {
         ...segment,
-        parameterName: segment.isDynamic ? parameterName : '',
+        parameterName: segment.isDynamic ? pattern : '',
+        pattern: segment.isDynamic ? pattern : undefined,
     };
 }
 
@@ -48,6 +49,7 @@ export function DatasetSourceStep({ dataset, validation, readOnly, onChange }: D
     const [csvDialogOpen, setCsvDialogOpen] = useState(false);
     const [selectionError, setSelectionError] = useState<string | null>(null);
     const hasSelectedFile = dataset.sampleFilePath.trim().length > 0;
+    const dynamicSegments = dataset.pathSegments.filter((segment) => segment.isDynamic);
 
     const handleSelectFile = async (selectedFile: StorageFileSelectorItem) => {
         setSelectionError(null);
@@ -65,17 +67,17 @@ export function DatasetSourceStep({ dataset, validation, readOnly, onChange }: D
 
             const sampleFilePath = selectedFile.path;
             const pathSegments = splitPathSegments(sampleFilePath);
-            const pathTemplate = sampleFilePath;
-
-            onChange({
+            const nextDataset = updateDatasetPathSegments({
                 ...dataset,
+                sampleFileNodeId: selectedFile.id,
                 sampleFileName: selectedFile.name,
                 sampleFilePath,
-                pathTemplate,
-                pathType: 'static',
-                pathSegments,
-                resolvedSamplePath: resolvePathTemplate(pathTemplate, dataset.dateFormat),
                 detectedHeaders: preview.data.headers,
+            }, pathSegments);
+
+            onChange({
+                ...nextDataset,
+                resolvedSamplePath: resolvePathFromSegments(pathSegments),
             });
             toast.success(`${selectedFile.name} selected`, {
                 description: preview.data.headers.length > 0 ? `${preview.data.headers.length} CSV headers detected.` : 'No headers detected from the first row.',
@@ -109,7 +111,7 @@ export function DatasetSourceStep({ dataset, validation, readOnly, onChange }: D
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex flex-col gap-1">
                         <CardTitle>{dataset.label}</CardTitle>
-                        <CardDescription>Select a sample first, then mark any path segment as dynamic.</CardDescription>
+                        <CardDescription>Select a sample first. Date-like path segments are detected automatically.</CardDescription>
                     </div>
                     <DatasetStatusBadge validation={validation} />
                 </div>
@@ -144,91 +146,75 @@ export function DatasetSourceStep({ dataset, validation, readOnly, onChange }: D
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-col gap-1">
                                 <Label>File Path Builder</Label>
-                                <p className="text-sm text-muted-foreground">Each field shows the current selected path value. Toggle a segment to replace it with a named parameter.</p>
+                                <p className="text-sm text-muted-foreground">Date-like segments are converted into dynamic placeholders. The resolved path uses the selected file&apos;s current values.</p>
                             </div>
                             <Badge variant="outline">{dataset.pathType === 'dynamic' ? 'Dynamic path' : 'Static path'}</Badge>
                         </div>
 
-                        <div className="grid gap-3">
-                            {dataset.pathSegments.map((segment, index) => (
-                                <div key={segment.id} className="grid gap-3 rounded-md border bg-background p-3 lg:grid-cols-[minmax(180px,1fr)_auto_minmax(180px,1fr)]">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor={`${dataset.id}-segment-${index}`}>Segment {index + 1}</Label>
-                                        <Input
-                                            id={`${dataset.id}-segment-${index}`}
-                                            value={segment.currentValue}
-                                            disabled={readOnly}
-                                            onChange={(event) => {
-                                                const nextSegments = dataset.pathSegments.map((item, itemIndex) => itemIndex === index ? { ...item, currentValue: event.target.value } : item);
-                                                updateSegments(nextSegments);
-                                            }}
-                                        />
-                                    </div>
-                                    <div className="flex items-end pb-1">
-                                        <Toggle
-                                            pressed={segment.isDynamic}
-                                            disabled={readOnly}
-                                            variant="outline"
-                                            onPressedChange={(checked) => {
-                                                const nextSegments = dataset.pathSegments.map((item, itemIndex) => itemIndex === index ? { ...item, isDynamic: checked } : item);
-                                                updateSegments(nextSegments);
-                                            }}
-                                        >
-                                            Dynamic
-                                        </Toggle>
-                                    </div>
-                                    <div className={cn('grid gap-2', !segment.isDynamic && 'opacity-50')}>
-                                        <Label htmlFor={`${dataset.id}-parameter-${index}`}>Parameter name</Label>
-                                        <Input
-                                            id={`${dataset.id}-parameter-${index}`}
-                                            value={segment.parameterName}
-                                            disabled={readOnly || !segment.isDynamic}
-                                            placeholder={`segment_${index + 1}`}
-                                            onChange={(event) => {
-                                                const nextSegments = dataset.pathSegments.map((item, itemIndex) => itemIndex === index ? { ...item, parameterName: event.target.value } : item);
-                                                updateSegments(nextSegments);
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
+                        {dynamicSegments.length > 0 ? (
+                            <div className="rounded-md border bg-background">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Current text</TableHead>
+                                            <TableHead>Pattern</TableHead>
+                                            <TableHead>Placeholder</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {dynamicSegments.map((segment) => (
+                                            <TableRow key={segment.id}>
+                                                <TableCell className="font-mono text-sm">{segment.currentValue}</TableCell>
+                                                <TableCell className="min-w-48">
+                                                    <Select
+                                                        value={segment.pattern ?? 'YYYY-MM-DD'}
+                                                        disabled={readOnly}
+                                                        onValueChange={(value) => {
+                                                            const pattern = value as DatePathPattern;
+                                                            const nextSegments = dataset.pathSegments.map((item) => item.id === segment.id
+                                                                ? { ...item, isDynamic: true, pattern, parameterName: pattern }
+                                                                : item);
+                                                            updateSegments(nextSegments);
+                                                        }}
+                                                    >
+                                                        <SelectTrigger className="w-full">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {DATE_PATH_PATTERNS.map((pattern) => (
+                                                                <SelectItem key={pattern.value} value={pattern.value}>{pattern.label}</SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </TableCell>
+                                                <TableCell className="font-mono text-sm text-primary">{`{${segment.pattern ?? 'YYYY-MM-DD'}}`}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        ) : (
+                            <div className="rounded-md border bg-background px-4 py-3 text-sm text-muted-foreground">
+                                No date pattern was detected in this path. The path will be treated as static.
+                            </div>
+                        )}
+
+                        <div className="grid gap-2">
+                            <Label>Dynamic Path Template</Label>
+                            <div className="flex min-h-10 items-center rounded-md border bg-background px-3 font-mono text-sm text-primary">
+                                {dataset.pathTemplate || dataset.sampleFilePath}
+                            </div>
                         </div>
                     </div>
                 ) : null}
 
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+                <div className="grid gap-4">
                     <div className="flex flex-col gap-2">
                         <Label>Resolved Path</Label>
                         <div className="flex min-h-10 items-center rounded-md border bg-muted/40 px-3 font-mono text-sm text-primary">
                             {dataset.resolvedSamplePath || 'Select a sample file'}
                         </div>
                         <p className={cn('text-sm', validation.status === 'invalid' ? 'text-destructive' : 'text-muted-foreground')}>{validation.message}</p>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                        <Label>Date Format</Label>
-                        <Select
-                            value={dataset.dateFormat}
-                            disabled={readOnly}
-                            onValueChange={(value) => {
-                                const dateFormat = value as DateFormat;
-                                onChange({
-                                    ...dataset,
-                                    dateFormat,
-                                    resolvedSamplePath: resolvePathTemplate(dataset.pathTemplate, dateFormat),
-                                });
-                            }}
-                        >
-                            <SelectTrigger className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectGroup>
-                                    <SelectItem value="DD-MM-YY">DD-MM-YY</SelectItem>
-                                    <SelectItem value="DD-MM-YYYY">DD-MM-YYYY</SelectItem>
-                                    <SelectItem value="YYYY-MM-DD">YYYY-MM-DD</SelectItem>
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
                     </div>
                 </div>
 

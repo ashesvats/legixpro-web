@@ -49,6 +49,7 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
+    "@faker-js/faker": "^10.4.0",
     "@lezer/generator": "^1.8.0",
     "@tailwindcss/postcss": "^4",
     "@types/better-sqlite3": "^7.6.13",

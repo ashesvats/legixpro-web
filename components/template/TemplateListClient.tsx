@@ -2,28 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { format } from "date-fns";
 import {
     approveTemplate,
-    createTemplate,
     requestTemplateApproval,
     type TemplateListItem,
     type TemplateStatusView,
 } from "@/app/actions/template_actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
     Table,
     TableBody,
@@ -51,57 +39,10 @@ const statusBadgeVariantMap: Record<TemplateStatusView, "secondary" | "default" 
     archived: "outline",
 };
 
-function parseLabelsInput(raw: string): string[] {
-    const labels = raw
-        .split(",")
-        .map((label) => label.trim())
-        .filter((label) => label.length > 0);
-
-    return [...new Set(labels)];
-}
-
 export function TemplateListClient({ templates }: TemplateListClientProps) {
     const router = useRouter();
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [name, setName] = useState("");
-    const [labelsInput, setLabelsInput] = useState("");
     const [error, setError] = useState<string | null>(null);
-    const [isCreating, setIsCreating] = useState(false);
     const [mutatingTemplateId, setMutatingTemplateId] = useState<string | null>(null);
-
-    const labels = useMemo(() => parseLabelsInput(labelsInput), [labelsInput]);
-
-    const handleCreateTemplate = async () => {
-        setError(null);
-
-        const response = await createTemplate({
-            name,
-            labels,
-        });
-
-        if (!response.success) {
-            setError(response.error);
-            return;
-        }
-
-        setDialogOpen(false);
-        setName("");
-        setLabelsInput("");
-        router.push(`/template/${response.data.id}/edit?v=${response.data.version}`);
-    };
-
-    const onCreateClick = async () => {
-        if (isCreating) {
-            return;
-        }
-
-        setIsCreating(true);
-        try {
-            await handleCreateTemplate();
-        } finally {
-            setIsCreating(false);
-        }
-    };
 
     const onRequestApproval = async (templateId: string) => {
         if (mutatingTemplateId) {
@@ -144,7 +85,7 @@ export function TemplateListClient({ templates }: TemplateListClientProps) {
     };
 
     return (
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-semibold text-foreground">Statement Templates</h1>
@@ -153,57 +94,9 @@ export function TemplateListClient({ templates }: TemplateListClientProps) {
                     </p>
                 </div>
 
-                <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button>Create New Template</Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>Create Template</DialogTitle>
-                            <DialogDescription>
-                                Template name and at least one label are required before opening the editor.
-                            </DialogDescription>
-                        </DialogHeader>
-
-                        <div className="space-y-3">
-                            <div className="space-y-2">
-                                <Label htmlFor="template-name">Template name</Label>
-                                <Input
-                                    id="template-name"
-                                    placeholder="ICICI Monthly Statement"
-                                    value={name}
-                                    onChange={(event) => setName(event.target.value)}
-                                />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="template-labels">Labels</Label>
-                                <Input
-                                    id="template-labels"
-                                    placeholder="savings, monthly, retail"
-                                    value={labelsInput}
-                                    onChange={(event) => setLabelsInput(event.target.value)}
-                                />
-                                <p className="text-xs text-muted-foreground">Comma-separated labels. Example: monthly, corporate, premium</p>
-                            </div>
-
-                            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-                        </div>
-
-                        <DialogFooter>
-                            <Button type="button" variant="outline" disabled={isCreating} onClick={() => setDialogOpen(false)}>
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                onClick={onCreateClick}
-                                disabled={isCreating || name.trim().length === 0 || labels.length === 0}
-                            >
-                                {isCreating ? "Creating..." : "Create & Open"}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
+                <Button asChild>
+                    <Link href="/statement-template/create">Create Statement Template</Link>
+                </Button>
             </div>
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -254,7 +147,7 @@ export function TemplateListClient({ templates }: TemplateListClientProps) {
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-2">
                                             <Button variant="outline" size="sm" asChild>
-                                                <Link href={`/template/${template.id}/edit?v=${template.version}`}>Edit</Link>
+                                                <Link href={`/statement-template/${template.id}/edit?v=${template.version}`}>Edit</Link>
                                             </Button>
 
                                             {template.status === "draft" ? (

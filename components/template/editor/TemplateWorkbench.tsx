@@ -457,7 +457,7 @@ export function TemplateWorkbench({
 
     return (
         <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-muted/40 text-foreground">
-            <TemplateWorkbenchTopBar
+            {/* <TemplateWorkbenchTopBar
                 templateName={templateName}
                 mode={mode}
                 activeRole={activeRole}
@@ -467,7 +467,7 @@ export function TemplateWorkbench({
                     setMode(nextMode);
                     setIsEditing(nextMode === "edit");
                 }}
-            />
+            /> */}
 
             <TemplateWorkbenchHeader
                 templateName={templateName}

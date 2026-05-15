@@ -1,5 +1,3 @@
-import type { SelectedFile } from '@/lib/files/file-browser-service';
-
 export const DATA_SOURCE_CONFIG_KEY = '__dataSourceConfiguration';
 
 export type WizardStepId = 'sourceType' | 'master' | 'transaction' | 'mapping' | 'review';
@@ -7,6 +5,7 @@ export type DatasetId = 'master' | 'transaction';
 export type DataSourceType = 'csv' | 'text' | 'api';
 export type PathType = 'static' | 'dynamic';
 export type DateFormat = 'DD-MM-YY' | 'DD-MM-YYYY' | 'YYYY-MM-DD';
+export type DatePathPattern = 'YYYY-MM-DD' | 'YYYYMMDD' | 'MM-DD' | 'MMDD' | 'DD-MM-YYYY' | 'DD-MM-YY';
 export type ValidationStatus = 'idle' | 'valid' | 'invalid';
 
 export type PathSegmentConfig = {
@@ -14,6 +13,7 @@ export type PathSegmentConfig = {
     currentValue: string;
     isDynamic: boolean;
     parameterName: string;
+    pattern?: DatePathPattern;
 };
 
 export type CsvParsingConfig = {
@@ -27,6 +27,7 @@ export type CsvDatasetConfig = {
     label: string;
     fileType: 'csv';
     pathType: PathType;
+    sampleFileNodeId: string;
     sampleFileName: string;
     sampleFilePath: string;
     pathTemplate: string;
@@ -60,10 +61,9 @@ export type DataSourceConfigurationPanelProps = {
     dataSource: string;
     readOnly: boolean;
     isSaving: boolean;
+    primaryActionLabel?: string;
+    savingActionLabel?: string;
+    successMessage?: string;
     onSaveConfiguration: (nextDataSource: string) => Promise<boolean>;
 };
 
-export type DatasetSelection = {
-    selectedFile: SelectedFile;
-    headers: string[];
-};

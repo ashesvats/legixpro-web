@@ -38,8 +38,8 @@ const NAV_ITEMS: NavItem[] = [
         icon: UserMultiple02Icon,
     },
     {
-        href: '/template',
-        label: 'Templates',
+        href: '/statement-template',
+        label: ' Statement Templates',
         description: 'Build & preview bank statement templates',
         icon: LegalDocument01Icon,
     },

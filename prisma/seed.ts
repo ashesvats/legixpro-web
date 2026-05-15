@@ -25,6 +25,7 @@ async function wipeDatabase(): Promise<void> {
     await tx.userActivityLog.deleteMany();
     await tx.notification.deleteMany();
     await tx.template.deleteMany();
+    await tx.dataSourceConfiguration.deleteMany();
     await tx.userRole.deleteMany();
     await tx.rolePermission.deleteMany();
     await tx.permission.deleteMany();
