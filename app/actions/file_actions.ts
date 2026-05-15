@@ -20,12 +20,15 @@ import {
   listAccessUsers,
   listFolderChildren,
   logAccess,
+  nodePathExists,
+  readFileNodeTextPreview,
   renameNode,
   revokeAccess,
+  searchStorageFileSelectorItems,
   updateFileMetadata,
 } from '@/lib/files/file-service';
 import { storeUploadedFile } from '@/lib/files/file-storage';
-import type { FileAccessRuleView, FileNodeItem, FileNodePathItem } from '@/lib/files/file-types';
+import type { FileAccessRuleView, FileNodeItem, FileNodePathItem, StorageFileSelectorItem } from '@/lib/files/file-types';
 
 const createFolderSchema = z.object({
   parentId: z.string().cuid().optional(),
@@ -53,6 +56,28 @@ const nodeIdSchema = z.object({
 
 const folderIdSchema = z.object({
   folderId: z.string().cuid(),
+});
+
+const nodePathExistsSchema = z.object({
+  path: z.string().trim().min(1, 'Path is required.'),
+  expectedType: z.enum(['FILE', 'FOLDER']).optional(),
+});
+
+const storageFileSelectorQuerySchema = z.object({
+  query: z.string().trim().max(160).optional(),
+  basePath: z.string().trim().max(600).optional(),
+  allowedExtensions: z.array(z.string().trim().max(24)).max(24).optional(),
+  allowedMimeTypes: z.array(z.string().trim().max(120)).max(24).optional(),
+  allowFolderSelection: z.boolean().optional(),
+  recentOnly: z.boolean().optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+const previewFileHeadersSchema = z.object({
+  fileNodeId: z.string().cuid(),
+  delimiter: z.string().min(1).max(8),
+  textQualifier: z.string().max(4),
+  escapeCharacter: z.string().max(4),
 });
 
 const grantAccessSchema = z
@@ -85,6 +110,40 @@ export type FileExplorerData = {
   path: FileNodePathItem[];
   children: FileNodeItem[];
 };
+
+function parseCsvHeaderLine(content: string, delimiter: string, textQualifier: string, escapeCharacter: string): string[] {
+  const firstLine = content.split(/\r?\n/)[0] ?? '';
+  const headers: string[] = [];
+  let current = '';
+  let insideQualifier = false;
+
+  for (let index = 0; index < firstLine.length; index += 1) {
+    const character = firstLine[index] ?? '';
+    const nextCharacter = firstLine[index + 1] ?? '';
+
+    if (escapeCharacter && character === escapeCharacter && nextCharacter) {
+      current += nextCharacter;
+      index += 1;
+      continue;
+    }
+
+    if (textQualifier && character === textQualifier) {
+      insideQualifier = !insideQualifier;
+      continue;
+    }
+
+    if (!insideQualifier && character === delimiter) {
+      headers.push(current.trim());
+      current = '';
+      continue;
+    }
+
+    current += character;
+  }
+
+  headers.push(current.trim());
+  return headers.filter(Boolean);
+}
 
 function toActionError(error: unknown, fallbackMessage: string): string {
   if (error instanceof Error && error.message) {
@@ -132,6 +191,70 @@ export async function getFileExplorerData(folderId?: string): Promise<ActionResp
     };
   } catch (error) {
     return { success: false, error: toActionError(error, 'Unable to load file explorer.') };
+  }
+}
+
+export async function checkNodePathExistsAction(input: unknown): Promise<ActionResponse<{ exists: boolean }>> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.filesRead);
+
+  const parsed = nodePathExistsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid path input.' };
+  }
+
+  const userContext = await getFileUserContext();
+
+  try {
+    const exists = await nodePathExists(parsed.data.path, userContext, {
+      expectedType: parsed.data.expectedType,
+    });
+
+    return { success: true, data: { exists } };
+  } catch (error) {
+    return { success: false, error: toActionError(error, 'Unable to verify file path.') };
+  }
+}
+
+export async function searchStorageFileSelectorItemsAction(input: unknown): Promise<ActionResponse<{ items: StorageFileSelectorItem[] }>> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.filesRead);
+
+  const parsed = storageFileSelectorQuerySchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid selector input.' };
+  }
+
+  const userContext = await getFileUserContext();
+
+  try {
+    const items = await searchStorageFileSelectorItems(parsed.data, userContext);
+    return { success: true, data: { items } };
+  } catch (error) {
+    return { success: false, error: toActionError(error, 'Unable to load storage files.') };
+  }
+}
+
+export async function previewFileHeadersAction(input: unknown): Promise<ActionResponse<{ headers: string[] }>> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.filesRead);
+
+  const parsed = previewFileHeadersSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid preview input.' };
+  }
+
+  const userContext = await getFileUserContext();
+
+  try {
+    const content = await readFileNodeTextPreview(parsed.data.fileNodeId, userContext);
+    const headers = parseCsvHeaderLine(
+      content,
+      parsed.data.delimiter,
+      parsed.data.textQualifier,
+      parsed.data.escapeCharacter,
+    );
+
+    return { success: true, data: { headers } };
+  } catch (error) {
+    return { success: false, error: toActionError(error, 'Unable to preview file headers.') };
   }
 }
 

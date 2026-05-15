@@ -3,6 +3,7 @@
 | File | When to use |
 | --- | --- |
 | `docs/AUTHENTICATION.md` | Authentication, session, middleware, RBAC, permission model, login/logout, auth helpers |
+| `docs/DATA_SOURCE_CONFIGURATION.md` | Template data source configuration architecture, source type roadmap, CSV logic, dynamic file mapping |
 | `docs/DESIGN.md` | Product or UI design guidance once populated; currently a placeholder |
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |

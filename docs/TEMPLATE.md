@@ -47,16 +47,19 @@ The template editor includes a guided Data Sources tab for configuring CSV-backe
 
 Current datasource UI supports:
 
+- source type selection with CSV active first, and text/API reserved for later
 - master dataset CSV configuration
 - transaction dataset CSV configuration
-- static or dynamic file path templates
-- `{date}`, `{month}`, and `{year}` variable insertion
-- sample path preview with date format selection
-- header detection from the current sample JSON
+- managed-storage CSV selection before dynamic path configuration so headers can be detected from a real catalog file
+- CSV delimiter, text qualifier, and escape character configuration
+- static or dynamic file path templates built from editable path segments
+- per-segment dynamic parameters that preserve the current selected path value in the UI
+- resolved path preview with date format selection
+- resolved catalog path validation through the files module
 - master primary key to transaction foreign key mapping
 - review and save through the template draft workflow
 
-File existence and CSV accessibility checks are represented by client-side validation states in this iteration. Runtime execution should resolve dynamic paths, check file access, validate CSV structure, and log operational errors server-side when backend execution is added.
+The UI reads CSV headers from the selected managed storage file, then validates the resolved logical catalog path with the files module before allowing the configuration to save. Runtime execution should reuse the saved source type, CSV options, path template, dynamic parameters, and key mapping when backend execution is added.
 
 ### Versions
 

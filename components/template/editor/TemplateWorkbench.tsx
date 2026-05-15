@@ -53,7 +53,7 @@ import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
 import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
 import { TemplateWorkbenchTopBar } from "./TemplateWorkbenchTopBar";
-import { DataSourceConfigurationPanel } from "./DataSourceConfigurationPanel";
+import { DataSourceConfigurationPanel } from "@/components/data-source-configuration";
 import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
 import type { SidebarTabId, VersionOption } from "./template-workbench.types";

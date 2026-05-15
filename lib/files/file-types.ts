@@ -37,6 +37,30 @@ export type FileNodePathItem = {
   name: string;
 };
 
+export type StorageFileSelectorItem = {
+  id: string;
+  type: FileNodeType;
+  name: string;
+  path: string;
+  parentId: string | null;
+  sizeBytes: number | null;
+  mimeType: string | null;
+  extension: string | null;
+  uploadedAt: Date | null;
+  updatedAt: Date;
+  uploadedBy: FileNodeItem['uploadedBy'];
+};
+
+export type StorageFileSelectorQuery = {
+  query?: string;
+  basePath?: string;
+  allowedExtensions?: string[];
+  allowedMimeTypes?: string[];
+  allowFolderSelection?: boolean;
+  recentOnly?: boolean;
+  limit?: number;
+};
+
 export type FileAccessRuleView = {
   id: string;
   fileNodeId: string;

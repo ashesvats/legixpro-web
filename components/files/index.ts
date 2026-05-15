@@ -4,6 +4,8 @@ export { FileTable } from '@/components/files/FileTable';
 export { FileNodeRow } from '@/components/files/FileNodeRow';
 export { CreateFolderDialog } from '@/components/files/CreateFolderDialog';
 export { UploadFileDialog } from '@/components/files/UploadFileDialog';
+export { StorageFileSelector } from '@/components/files/StorageFileSelector';
+export { StorageFileSelectorHost } from '@/components/files/StorageFileSelectorHost';
 export { RenameNodeDialog } from '@/components/files/RenameNodeDialog';
 export { FileNodeActions } from '@/components/files/FileNodeActions';
 export { FileDetailsPanel } from '@/components/files/FileDetailsPanel';

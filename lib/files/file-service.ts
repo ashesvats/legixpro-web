@@ -12,6 +12,8 @@ import type {
   FileCapability,
   FileNodeItem,
   FileNodePathItem,
+  StorageFileSelectorItem,
+  StorageFileSelectorQuery,
   FileUserContext,
 } from '@/lib/files/file-types';
 
@@ -316,6 +318,61 @@ function mapNodeItem(
   };
 }
 
+function normalizeSelectorExtension(extension: string): string {
+  const trimmed = extension.trim().toLowerCase();
+  if (!trimmed) {
+    return '';
+  }
+
+  return trimmed.startsWith('.') ? trimmed : `.${trimmed}`;
+}
+
+function normalizeSelectorPath(nodePath: string | undefined): string | null {
+  if (!nodePath?.trim()) {
+    return null;
+  }
+
+  const segments = normalizeNodePath(nodePath);
+  return segments.length > 0 ? segments.join('/') : null;
+}
+
+async function getLogicalNodePath(nodeId: string): Promise<string> {
+  const pathItems: string[] = [];
+  let currentId: string | null = nodeId;
+
+  while (currentId) {
+    const currentNode: Pick<FileNode, 'id' | 'name' | 'parentId'> | null = await prisma.fileNode.findUnique({
+      where: { id: currentId },
+      select: { id: true, name: true, parentId: true },
+    });
+
+    if (!currentNode) {
+      break;
+    }
+
+    pathItems.push(currentNode.name);
+    currentId = currentNode.parentId;
+  }
+
+  return pathItems.reverse().join('/');
+}
+
+function mapSelectorItem(node: FileNodeItem, nodePath: string): StorageFileSelectorItem {
+  return {
+    id: node.id,
+    type: node.type,
+    name: node.name,
+    path: nodePath,
+    parentId: node.parentId,
+    sizeBytes: node.sizeBytes,
+    mimeType: node.mimeType,
+    extension: node.extension,
+    uploadedAt: node.uploadedAt,
+    updatedAt: node.updatedAt,
+    uploadedBy: node.uploadedBy,
+  };
+}
+
 function toRuleView(
   rule: ScopedRule,
   sourceNode: { id: string; name: string },
@@ -527,6 +584,88 @@ export async function getNodeByPath(
   }
 
   return getNodeById(resolvedNode.id, userContext);
+}
+
+export async function searchStorageFileSelectorItems(
+  input: StorageFileSelectorQuery,
+  userContext: FileUserContext,
+): Promise<StorageFileSelectorItem[]> {
+  if (!hasAnyPlatformPermission(userContext, requiredPlatformPermissions('view'))) {
+    throw new ForbiddenError('Missing files:view permission.');
+  }
+
+  const query = input.query?.trim().toLowerCase() ?? '';
+  const basePath = normalizeSelectorPath(input.basePath);
+  const allowedExtensions = new Set((input.allowedExtensions ?? []).map(normalizeSelectorExtension).filter(Boolean));
+  const allowedMimeTypes = new Set((input.allowedMimeTypes ?? []).map((mimeType) => mimeType.trim().toLowerCase()).filter(Boolean));
+  const includeFolders = Boolean(input.allowFolderSelection);
+  const limit = Math.min(Math.max(input.limit ?? 50, 1), 100);
+
+  const candidates = await prisma.fileNode.findMany({
+    where: {
+      status: 'ACTIVE',
+      type: includeFolders ? undefined : 'FILE',
+    },
+    include: {
+      uploadedByUser: {
+        select: { id: true, email: true, firstName: true, lastName: true },
+      },
+      accessRules: {
+        select: {
+          effect: true,
+        },
+      },
+    },
+    orderBy: input.recentOnly ? [{ updatedAt: 'desc' }, { uploadedAt: 'desc' }, { name: 'asc' }] : [{ type: 'asc' }, { name: 'asc' }],
+    take: 300,
+  });
+
+  const items: StorageFileSelectorItem[] = [];
+  for (const candidate of candidates) {
+    const canView = await resolveNodePermission(candidate.id, 'view', userContext);
+    if (!canView) {
+      continue;
+    }
+
+    const node = mapNodeItem(candidate);
+    if (node.type === 'FILE') {
+      const extension = node.extension?.toLowerCase() ?? '';
+      const mimeType = node.mimeType?.toLowerCase() ?? '';
+      const hasExtensionFilter = allowedExtensions.size > 0;
+      const hasMimeTypeFilter = allowedMimeTypes.size > 0;
+      const matchesExtension = hasExtensionFilter && allowedExtensions.has(extension);
+      const matchesMimeType = hasMimeTypeFilter && allowedMimeTypes.has(mimeType);
+      const matchesFileType = (!hasExtensionFilter && !hasMimeTypeFilter) || matchesExtension || matchesMimeType;
+
+      if (!matchesFileType) {
+        continue;
+      }
+    }
+
+    const nodePath = await getLogicalNodePath(node.id);
+    const normalizedPath = nodePath.toLowerCase();
+    if (basePath && normalizedPath !== basePath.toLowerCase() && !normalizedPath.startsWith(`${basePath.toLowerCase()}/`)) {
+      continue;
+    }
+
+    if (query && !node.name.toLowerCase().includes(query) && !normalizedPath.includes(query)) {
+      continue;
+    }
+
+    items.push(mapSelectorItem(node, nodePath));
+    if (items.length >= limit) {
+      break;
+    }
+  }
+
+  return items;
+}
+
+export async function readFileNodeTextPreview(fileNodeId: string, userContext: FileUserContext, maxBytes = 64_000): Promise<string> {
+  const { readStoredFile } = await import('@/lib/files/file-storage');
+  const fileStorage = await getNodeStoragePath(fileNodeId, userContext);
+  const bytes = await readStoredFile(fileStorage.storagePath);
+  return bytes.subarray(0, maxBytes).toString('utf8');
 }
 
 export async function createFolder(input: CreateFolderInput, userContext: FileUserContext): Promise<FileNodeItem> {

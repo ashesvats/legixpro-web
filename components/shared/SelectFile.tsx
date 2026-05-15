@@ -35,6 +35,7 @@ type SelectFileProps = {
     disabled?: boolean;
     onOpenChange?: (open: boolean) => void;
     onSelect?: (files: ReturnType<typeof useFiles>['files']) => void | Promise<void>;
+    onSelectionChange?: (files: ReturnType<typeof useFiles>['files']) => void | Promise<void>;
     onUploadComplete?: (uploadedIds: string[]) => void | Promise<void>;
     open?: boolean;
     pickerOptions?: FilePickerOptions;
@@ -83,6 +84,7 @@ export function SelectFile({
     disabled = false,
     onOpenChange,
     onSelect,
+    onSelectionChange,
     onUploadComplete,
     open,
     pickerOptions,
@@ -120,7 +122,10 @@ export function SelectFile({
 
     const handleBrowse = async () => {
         setActionError(null);
-        await openPicker();
+        const selectedFiles = await openPicker();
+        if (selectedFiles.length > 0) {
+            await onSelectionChange?.(selectedFiles);
+        }
     };
 
     const handleConfirm = async () => {

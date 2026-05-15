@@ -15,6 +15,8 @@ It is the source of truth for how files are stored, how folder/file metadata is 
 - All DB access for the file catalog goes through `lib/files/file-service.ts`.
 - Disk I/O goes through `lib/files/file-storage.ts`.
 - Server actions in `app/actions/file_actions.ts` orchestrate auth, storage, catalog writes, audit logging, and cache revalidation.
+- `checkNodePathExistsAction()` exposes ACL-aware logical path validation for client workflows such as template data-source setup. It delegates to `nodePathExists()` and can constrain the expected node type to `FILE` or `FOLDER`.
+- `StorageFileSelector` provides a reusable managed-storage picker. It queries the catalog through `searchStorageFileSelectorItemsAction()` and can be opened globally through the Zustand selector store.
 
 ## Core Data Model
 
@@ -86,6 +88,7 @@ Primary responsibilities:
   - `getNodeByPath(nodePath, userContext)`
   - `nodePathExists(nodePath, userContext)`
   - `getNodeById(nodeId, userContext)`
+  - `searchStorageFileSelectorItems(input, userContext)`
 - catalog mutations
   - `createFolder(input, userContext)`
   - `createFileReference(input, userContext)`
@@ -216,6 +219,17 @@ Server actions are the integration layer between auth, storage, catalog, and UI.
 3. call `createFolder()`
 4. log `folder.created`
 5. revalidate explorer paths
+
+### Storage selector flow
+
+`searchStorageFileSelectorItemsAction(input)`:
+
+1. enforce `files:view`
+2. validate optional query, base path, file type filters, folder selection, recent-only mode, and limit
+3. call `searchStorageFileSelectorItems()` so ACL and logical path handling stay in the file service
+4. return selectable items with their catalog path for list views and path-aware workflows
+
+`previewFileHeadersAction(input)` reads a managed file preview through the service/storage boundary and parses the first CSV row for template data-source setup.
 
 ### Rename flow
 

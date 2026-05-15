@@ -138,7 +138,7 @@ export async function openBrowserFileDialog(options: FilePickerOptions = {}): Pr
                 if (!settled && (!input.files || input.files.length === 0)) {
                     finish([]);
                 }
-            }, 0);
+            }, 350);
         };
 
         input.addEventListener('change', handleChange, { once: true });

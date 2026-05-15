@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { uploadFileAction } from '@/app/actions/file_actions';
+import { checkNodePathExistsAction, uploadFileAction } from '@/app/actions/file_actions';
 import { openBrowserFileDialog, type FilePickerOptions, type SelectedFile } from '@/lib/files/file-browser-service';
 
 export type UseFilesOptions = FilePickerOptions & {
@@ -24,6 +24,7 @@ export function useFiles(options: UseFilesOptions = {}) {
     const [files, setFiles] = useState<SelectedFile[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [isPicking, setIsPicking] = useState(false);
+    const [isCheckingPath, setIsCheckingPath] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
 
     const openPicker = useCallback(
@@ -122,11 +123,40 @@ export function useFiles(options: UseFilesOptions = {}) {
         [files, options.uploadFolderId],
     );
 
+    const checkPathExists = useCallback(
+        async (path: string, expectedType: 'FILE' | 'FOLDER' = 'FILE') => {
+            setError(null);
+            setIsCheckingPath(true);
+
+            try {
+                const result = await checkNodePathExistsAction({ path, expectedType });
+                if (!result.success) {
+                    setError(result.error);
+                    return { exists: false, error: result.error };
+                }
+
+                return {
+                    exists: result.data.exists,
+                    error: result.data.exists ? undefined : 'Resolved path does not exist in the file catalog.',
+                };
+            } catch (pathError) {
+                const message = toErrorMessage(pathError, 'Unable to verify the file path.');
+                setError(message);
+                return { exists: false, error: message };
+            } finally {
+                setIsCheckingPath(false);
+            }
+        },
+        [],
+    );
+
     return {
+        checkPathExists,
         clearFiles,
         error,
         files,
         hasSelection: files.length > 0,
+        isCheckingPath,
         isPicking,
         isUploading,
         openPicker,
