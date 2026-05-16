@@ -29,7 +29,12 @@
       "files:upload",
       "files:download",
       "files:manage",
-      "files:permissions"
+      "files:permissions",
+      "customers:view",
+      "customers:create",
+      "customers:update",
+      "customers:import",
+      "customers:manage"
     ]
   },
   {
@@ -41,7 +46,12 @@
       "users:create",
       "users:update",
       "users:deactivate",
-      "notifications:view"
+      "notifications:view",
+      "customers:view",
+      "customers:create",
+      "customers:update",
+      "customers:import",
+      "customers:manage"
     ]
   },
   {
@@ -57,7 +67,8 @@
       "notifications:view",
       "files:view",
       "files:upload",
-      "files:download"
+      "files:download",
+      "customers:view"
     ]
   },
   {
@@ -79,7 +90,8 @@
       "transactions:view",
       "transactions:create",
       "workflows:initiate",
-      "notifications:view"
+      "notifications:view",
+      "customers:view"
     ]
   },
   {
@@ -91,7 +103,8 @@
       "banking:transactions:approve",
       "workflows:view",
       "workflows:approve",
-      "notifications:view"
+      "notifications:view",
+      "customers:view"
     ]
   },
   {
@@ -105,7 +118,10 @@
       "reports:export",
       "notifications:view",
       "files:view",
-      "files:download"
+      "files:download",
+      "customers:view",
+      "customers:update",
+      "customers:import"
     ]
   }
 ]

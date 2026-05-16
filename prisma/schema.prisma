@@ -57,24 +57,28 @@ enum FileAccessEffect {
 }
 
 model User {
-  id                   String                @id @default(cuid())
-  email                String                @unique
-  passwordHash         String
-  firstName            String?
-  lastName             String?
-  isActive             Boolean               @default(true)
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
-  sessions             Session[]
-  userRoles            UserRole[]
-  notifications        Notification[]
-  activityLogs         UserActivityLog[]     @relation("ActivityActor")
-  targetedActivityLogs UserActivityLog[]     @relation("ActivityTarget")
-  createdTemplates     Template[]            @relation("TemplateCreatedBy")
-  updatedTemplates     Template[]            @relation("TemplateUpdatedBy")
-  uploadedFileNodes    FileNode[]            @relation("FileUploadedBy")
-  fileAccessRules      FileNodeAccessRule[]  @relation("FileAccessRuleUser")
-  fileAccessAudits     FileNodeAccessAudit[] @relation("FileAccessAuditUser")
+  id                     String                @id @default(cuid())
+  email                  String                @unique
+  passwordHash           String
+  firstName              String?
+  lastName               String?
+  isActive               Boolean               @default(true)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  sessions               Session[]
+  userRoles              UserRole[]
+  notifications          Notification[]
+  activityLogs           UserActivityLog[]     @relation("ActivityActor")
+  targetedActivityLogs   UserActivityLog[]     @relation("ActivityTarget")
+  createdTemplates       Template[]            @relation("TemplateCreatedBy")
+  updatedTemplates       Template[]            @relation("TemplateUpdatedBy")
+  createdCustomers       Customer[]            @relation("CustomerCreatedBy")
+  updatedCustomers       Customer[]            @relation("CustomerUpdatedBy")
+  createdCustomerFilters CustomerFilter[]      @relation("CustomerFilterCreatedBy")
+  updatedCustomerFilters CustomerFilter[]      @relation("CustomerFilterUpdatedBy")
+  uploadedFileNodes      FileNode[]            @relation("FileUploadedBy")
+  fileAccessRules        FileNodeAccessRule[]  @relation("FileAccessRuleUser")
+  fileAccessAudits       FileNodeAccessAudit[] @relation("FileAccessAuditUser")
 }
 
 model Template {
@@ -202,6 +206,73 @@ model FileNodeAccessAudit {
 
   @@index([fileNodeId, createdAt])
   @@index([userId, createdAt])
+}
+
+model Customer {
+  id              String          @id @default(cuid())
+  uid             String          @unique
+  firstName       String?
+  lastName        String?
+  fullName        String
+  mobile          String?
+  whatsapp        String?
+  email           String?
+  whatsappOpted   Boolean         @default(false)
+  mobileOpted     Boolean         @default(false)
+  emailOpted      Boolean         @default(false)
+  deliveryOpted   Boolean         @default(false)
+  metadata        Json?
+  createdByUserId String?
+  updatedByUserId String?
+  createdByUser   User?           @relation("CustomerCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedByUser   User?           @relation("CustomerUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  source          String?
+  labels          CustomerLabel[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([fullName])
+  @@index([email])
+  @@index([mobile])
+  @@index([whatsapp])
+  @@index([source])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model Label {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  customers   CustomerLabel[]
+}
+
+model CustomerLabel {
+  customerId String
+  labelId    String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      Label    @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, labelId])
+  @@index([labelId])
+}
+
+model CustomerFilter {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  definition      Json
+  createdByUserId String?
+  updatedByUserId String?
+  createdByUser   User?    @relation("CustomerFilterCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedByUser   User?    @relation("CustomerFilterUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([name])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+  @@index([updatedAt])
 }
 
 model Permission {

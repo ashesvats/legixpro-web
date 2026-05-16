@@ -87,7 +87,7 @@ export function TemplateWorkbenchHeader({
             <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
                     <Button variant="outline" size="lg" onClick={() => {
-                        router.push("/template");
+                        router.back();
                     }}>
                         <HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" size={128} />
                     </Button>

@@ -106,5 +106,25 @@
     {
         "name": "files:permissions",
         "description": "Manage node-level file access rules."
+    },
+    {
+        "name": "customers:view",
+        "description": "View customer records, labels, and contact preferences."
+    },
+    {
+        "name": "customers:create",
+        "description": "Create customer records in the customer module."
+    },
+    {
+        "name": "customers:update",
+        "description": "Update customer profiles, labels, and opt-in preferences."
+    },
+    {
+        "name": "customers:import",
+        "description": "Import customer data from CSV files."
+    },
+    {
+        "name": "customers:manage",
+        "description": "Manage the full customer data lifecycle."
     }
 ]

@@ -33,7 +33,9 @@ Always use resource:action format.
 
 Examples:
 - accounts:view
+- customers:view
 - accounts:view:all
+- customers:import
 - transactions:create
 - users:manage
 - reports:export
@@ -171,6 +173,21 @@ When changing authentication behavior, update these in the same change set:
 5. prisma/seed.ts if role or permission catalog changes.
 6. prisma/seed_data/* when seed catalogs change.
 7. This AUTHENTICATION.md document with revised flow.
+
+## Customer Module Permissions
+
+The customer module uses the same page-level and action-level RBAC helpers as the rest of the app.
+
+- Page access: `customers:view` or `customers:manage`
+- Read actions: `customers:view` or `customers:manage`
+- Write actions: `customers:manage`, `customers:create`, or `customers:update`
+- Import actions: `customers:manage` or `customers:import`
+
+Seeded role coverage:
+
+- `admin` and `user-admin` can fully manage customers.
+- `banking-operations` can view, import, and update customer records.
+- `template-manager`, `banking-maker`, and `banking-checker` can view customer records.
 
 ## Change Checklist
 

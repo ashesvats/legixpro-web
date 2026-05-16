@@ -1,12 +1,189 @@
 import "dotenv/config";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../lib/generated/prisma/client";
+import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/password";
+import type { CustomerFilterDefinition } from "../components/customers/customer-filters";
 import { seedData, type SeedUser } from "./seed_data";
 
 const connectionString = `${process.env.DATABASE_URL}`;
 const adapter = new PrismaBetterSqlite3({ url: connectionString });
 const prisma = new PrismaClient({ adapter });
+
+const customerLabelSeeds = [
+  {
+    name: "mobile-users",
+    description: "Customers tagged for mobile-led servicing and campaigns.",
+  },
+  {
+    name: "email-users",
+    description: "Customers with email-first communication journeys.",
+  },
+  {
+    name: "vip",
+    description: "Premium banking customers requiring elevated servicing.",
+  },
+  {
+    name: "new-customers",
+    description: "Recently onboarded customers in the welcome journey.",
+  },
+  {
+    name: "salary-accounts",
+    description: "Customers mapped to salary or payroll banking programs.",
+  },
+  {
+    name: "loan-leads",
+    description: "Customers eligible for lending follow-up and conversion campaigns.",
+  },
+  {
+    name: "urban-segment",
+    description: "Urban banking segment used for channel-specific outreach.",
+  },
+  {
+    name: "priority-desk",
+    description: "Customers handled by priority banking and relationship teams.",
+  },
+] as const;
+
+type SeedCustomerFilter = {
+  name: string;
+  description: string;
+  definition: (labelIdByName: Record<string, string>) => CustomerFilterDefinition;
+};
+
+const customerFilterSeeds: SeedCustomerFilter[] = [
+  {
+    name: "Salary Accounts Ready For Mobile Alerts",
+    description: "Salary account customers who have opted in for mobile communications.",
+    definition: (labelIdByName) => ({
+      version: 1,
+      root: {
+        type: "group",
+        operator: "and",
+        conditions: [
+          {
+            type: "boolean",
+            field: "mobileOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "labels",
+            operator: "hasAnyOf",
+            labelIds: [labelIdByName["salary-accounts"]],
+          },
+        ],
+      },
+    }),
+  },
+  {
+    name: "Loan Leads Ready For Assisted Follow-Up",
+    description: "Loan lead customers who are open to fulfillment or assisted delivery outreach.",
+    definition: (labelIdByName) => ({
+      version: 1,
+      root: {
+        type: "group",
+        operator: "and",
+        conditions: [
+          {
+            type: "boolean",
+            field: "deliveryOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "labels",
+            operator: "hasAnyOf",
+            labelIds: [labelIdByName["loan-leads"]],
+          },
+        ],
+      },
+    }),
+  },
+  {
+    name: "Premium Omnichannel Banking Segment",
+    description: "VIP or priority customers reachable on all major digital channels.",
+    definition: (labelIdByName) => ({
+      version: 1,
+      root: {
+        type: "group",
+        operator: "and",
+        conditions: [
+          {
+            type: "boolean",
+            field: "mobileOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "boolean",
+            field: "emailOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "boolean",
+            field: "whatsappOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "labels",
+            operator: "hasAnyOf",
+            labelIds: [labelIdByName["vip"], labelIdByName["priority-desk"]],
+          },
+        ],
+      },
+    }),
+  },
+  {
+    name: "New To Bank Customers Missing Email Consent",
+    description: "Onboarding customers who still need email consent capture.",
+    definition: (labelIdByName) => ({
+      version: 1,
+      root: {
+        type: "group",
+        operator: "and",
+        conditions: [
+          {
+            type: "labels",
+            operator: "hasAnyOf",
+            labelIds: [labelIdByName["new-customers"]],
+          },
+          {
+            type: "boolean",
+            field: "emailOpted",
+            operator: "is",
+            value: false,
+          },
+        ],
+      },
+    }),
+  },
+  {
+    name: "Urban Priority WhatsApp Outreach",
+    description: "Priority urban customers available for WhatsApp-led banking journeys.",
+    definition: (labelIdByName) => ({
+      version: 1,
+      root: {
+        type: "group",
+        operator: "and",
+        conditions: [
+          {
+            type: "boolean",
+            field: "whatsappOpted",
+            operator: "is",
+            value: true,
+          },
+          {
+            type: "labels",
+            operator: "hasAllOf",
+            labelIds: [labelIdByName["priority-desk"], labelIdByName["urban-segment"]],
+          },
+        ],
+      },
+    }),
+  },
+];
 
 function resolveSeedValue(value: string, envKey?: string): string {
   if (!envKey) {
@@ -16,16 +193,29 @@ function resolveSeedValue(value: string, envKey?: string): string {
   return process.env[envKey] ?? value;
 }
 
+function toJsonValue(value?: Record<string, unknown>): Prisma.InputJsonValue | undefined {
+  return value as Prisma.InputJsonValue | undefined;
+}
+
 async function wipeDatabase(): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.customerLabel.deleteMany();
+    await tx.customer.deleteMany();
+    await tx.customerFilter.deleteMany();
+    await tx.label.deleteMany();
     await tx.fileNodeAccessAudit.deleteMany();
     await tx.fileNodeAccessRule.deleteMany();
+    await tx.template.deleteMany();
+    await tx.dataSourceConfiguration.deleteMany();
+    await tx.fileNode.updateMany({
+      data: {
+        parentId: null,
+      },
+    });
     await tx.fileNode.deleteMany();
     await tx.session.deleteMany();
     await tx.userActivityLog.deleteMany();
     await tx.notification.deleteMany();
-    await tx.template.deleteMany();
-    await tx.dataSourceConfiguration.deleteMany();
     await tx.userRole.deleteMany();
     await tx.rolePermission.deleteMany();
     await tx.permission.deleteMany();
@@ -91,6 +281,48 @@ async function seedUsers(roleIdByName: Record<string, string>): Promise<Record<s
   }
 
   return userIdByEmail;
+}
+
+async function seedCustomerLabels(): Promise<Record<string, string>> {
+  const labelIdByName: Record<string, string> = {};
+
+  for (const labelSeed of customerLabelSeeds) {
+    const label = await prisma.label.create({
+      data: {
+        name: labelSeed.name,
+        description: labelSeed.description,
+      },
+    });
+
+    labelIdByName[label.name] = label.id;
+  }
+
+  return labelIdByName;
+}
+
+async function seedCustomerFilters(
+  labelIdByName: Record<string, string>,
+  userIdByEmail: Record<string, string>,
+): Promise<void> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+
+  for (const filterSeed of customerFilterSeeds) {
+    const definition = filterSeed.definition(labelIdByName);
+
+    await prisma.customerFilter.create({
+      data: {
+        name: filterSeed.name,
+        description: filterSeed.description,
+        definition,
+        createdByUserId: adminUserId,
+        updatedByUserId: adminUserId,
+      },
+    });
+  }
 }
 
 async function createSeedUser(
@@ -244,7 +476,7 @@ async function seedNotifications(userIdByEmail: Record<string, string>): Promise
         type: notificationSeed.type,
         channel: notificationSeed.channel,
         status: notificationSeed.status,
-        metadata: notificationSeed.metadata ?? undefined,
+        metadata: toJsonValue(notificationSeed.metadata),
         readAt: notificationSeed.readAt ? new Date(notificationSeed.readAt) : null,
         sentAt: notificationSeed.sentAt ? new Date(notificationSeed.sentAt) : null,
       },
@@ -276,7 +508,7 @@ async function seedUserActivityLogs(userIdByEmail: Record<string, string>): Prom
         action: activityLogSeed.action,
         entityType: activityLogSeed.entityType,
         entityId: activityLogSeed.entityId ?? null,
-        metadata: activityLogSeed.metadata ?? undefined,
+        metadata: toJsonValue(activityLogSeed.metadata),
         ipAddress: activityLogSeed.ipAddress ?? null,
         userAgent: activityLogSeed.userAgent ?? null,
       },
@@ -289,6 +521,8 @@ async function main(): Promise<void> {
   const permissionIdByName = await seedPermissions();
   const roleIdByName = await seedRoles(permissionIdByName);
   const userIdByEmail = await seedUsers(roleIdByName);
+  const labelIdByName = await seedCustomerLabels();
+  await seedCustomerFilters(labelIdByName, userIdByEmail);
   await seedFileCatalog(roleIdByName, userIdByEmail);
   await seedNotifications(userIdByEmail);
   await seedUserActivityLogs(userIdByEmail);

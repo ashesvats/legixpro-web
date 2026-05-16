@@ -16,6 +16,9 @@ export const ACCESS_POLICIES = {
     users: {
       anyPermissions: ['users:view', 'users:manage'],
     },
+    customers: {
+      anyPermissions: ['customers:view', 'customers:manage'],
+    },
   },
   actions: {
     usersRead: {
@@ -23,6 +26,15 @@ export const ACCESS_POLICIES = {
     },
     usersWrite: {
       anyPermissions: ['users:manage', 'users:create', 'users:update', 'users:deactivate'],
+    },
+    customersRead: {
+      anyPermissions: ['customers:view', 'customers:manage'],
+    },
+    customersWrite: {
+      anyPermissions: ['customers:manage', 'customers:create', 'customers:update'],
+    },
+    customersImport: {
+      anyPermissions: ['customers:manage', 'customers:import'],
     },
     transferMoney: {
       allPermissions: ['transactions:create'],
