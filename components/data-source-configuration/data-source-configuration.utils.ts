@@ -3,13 +3,18 @@ import type {
     CsvDatasetConfig,
     CsvParsingConfig,
     DataSourceType,
+    DataSourceValidatedFields,
     DatasetId,
     DateFormat,
     DatePathPattern,
+    MaterializedDataSourcePreview,
     PathSegmentConfig,
     TemplateDataSourceConfiguration,
 } from '@/components/data-source-configuration/data-source-configuration.types';
-import { DATA_SOURCE_CONFIG_KEY } from '@/components/data-source-configuration/data-source-configuration.types';
+import {
+    DATA_SOURCE_CONFIG_KEY,
+    DATA_SOURCE_PREVIEW_KEY,
+} from '@/components/data-source-configuration/data-source-configuration.types';
 
 export const SAMPLE_DATE = new Date(2026, 4, 15);
 
@@ -52,6 +57,8 @@ export const emptyValidation = {
     transaction: { status: 'idle', message: 'Select a CSV sample file.' },
     mapping: { status: 'idle', message: 'Not validated yet.' },
 } as const;
+
+const reservedDataSourceKeys = new Set([DATA_SOURCE_CONFIG_KEY, DATA_SOURCE_PREVIEW_KEY]);
 
 function pad(value: number) {
     return value.toString().padStart(2, '0');
@@ -160,10 +167,10 @@ function getObjectKeys(value: unknown) {
         return [];
     }
 
-    return Object.keys(value).filter((key) => key !== DATA_SOURCE_CONFIG_KEY);
+    return Object.keys(value).filter((key) => !reservedDataSourceKeys.has(key));
 }
 
-function parseDataSourceJson(dataSource: string) {
+export function parseDataSourceJson(dataSource: string) {
     try {
         const parsed = JSON.parse(dataSource) as Record<string, unknown>;
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
@@ -172,8 +179,94 @@ function parseDataSourceJson(dataSource: string) {
     }
 }
 
-export function deriveHeaders(dataSource: string, datasetId: DatasetId) {
+export function stripReservedDataSourceKeys(value: Record<string, unknown>) {
+    return Object.fromEntries(Object.entries(value).filter(([key]) => !reservedDataSourceKeys.has(key)));
+}
+
+function parseValidatedFields(value: unknown): DataSourceValidatedFields | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return undefined;
+    }
+
+    const source = value as Partial<DataSourceValidatedFields>;
+    const master = Array.isArray(source.master) ? source.master.filter((item): item is string => typeof item === 'string') : [];
+    const transactions = Array.isArray(source.transactions)
+        ? source.transactions.filter((item): item is string => typeof item === 'string')
+        : [];
+
+    if (master.length === 0 && transactions.length === 0) {
+        return undefined;
+    }
+
+    return {
+        master,
+        transactions,
+    };
+}
+
+export function extractMaterializedDataSourcePreview(dataSource: string): MaterializedDataSourcePreview | undefined {
     const parsed = parseDataSourceJson(dataSource);
+    const rawPreview = parsed[DATA_SOURCE_PREVIEW_KEY];
+
+    if (!rawPreview || typeof rawPreview !== 'object' || Array.isArray(rawPreview)) {
+        return undefined;
+    }
+
+    const source = rawPreview as Partial<MaterializedDataSourcePreview>;
+    const previewData = source.previewData && typeof source.previewData === 'object' && !Array.isArray(source.previewData)
+        ? stripReservedDataSourceKeys(source.previewData as Record<string, unknown>)
+        : undefined;
+    const validatedFields = parseValidatedFields(source.validatedFields);
+
+    if (!previewData || !validatedFields) {
+        return undefined;
+    }
+
+    return {
+        version: 1,
+        previewData,
+        validatedFields,
+        sourceFingerprint: typeof source.sourceFingerprint === 'string' ? source.sourceFingerprint : '',
+        materializedAt: typeof source.materializedAt === 'string' ? source.materializedAt : '',
+    };
+}
+
+export function extractPreviewData(dataSource: string) {
+    const materializedPreview = extractMaterializedDataSourcePreview(dataSource);
+    if (materializedPreview) {
+        return materializedPreview.previewData;
+    }
+
+    return stripReservedDataSourceKeys(parseDataSourceJson(dataSource));
+}
+
+export function writeMaterializedDataSourcePreview(dataSource: string, preview: MaterializedDataSourcePreview) {
+    const parsed = parseDataSourceJson(dataSource);
+    const rootData = {
+        ...stripReservedDataSourceKeys(parsed),
+        ...stripReservedDataSourceKeys(preview.previewData),
+    };
+
+    return JSON.stringify({
+        ...rootData,
+        [DATA_SOURCE_CONFIG_KEY]: parsed[DATA_SOURCE_CONFIG_KEY],
+        [DATA_SOURCE_PREVIEW_KEY]: {
+            ...preview,
+            previewData: stripReservedDataSourceKeys(preview.previewData),
+        },
+    }, null, 2);
+}
+
+export function deriveHeaders(dataSource: string, datasetId: DatasetId) {
+    const materializedPreview = extractMaterializedDataSourcePreview(dataSource);
+    if (materializedPreview) {
+        const fieldNames = materializedPreview.validatedFields[datasetId === 'master' ? 'master' : 'transactions'];
+        if (fieldNames.length > 0) {
+            return fieldNames;
+        }
+    }
+
+    const parsed = extractPreviewData(dataSource);
 
     if (datasetId === 'transaction') {
         const firstTransaction = Array.isArray(parsed.transactions) ? parsed.transactions[0] : null;

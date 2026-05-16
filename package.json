@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "generate:statement-csv": "tsx scripts/generate-sample-statement-csv.ts",
     "prisma:seed": "tsx prisma/seed.ts",
     "dsl:generate-parser": "lezer-generator components/template/editor/dsl/lezer/template.grammar -o components/template/editor/dsl/lezer/parser.js",
     "dsl:test": "tsx components/template/editor/dsl/fixtures.test.ts"

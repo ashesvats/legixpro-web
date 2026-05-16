@@ -1,4 +1,5 @@
 export const DATA_SOURCE_CONFIG_KEY = '__dataSourceConfiguration';
+export const DATA_SOURCE_PREVIEW_KEY = '__dataSourcePreview';
 
 export type WizardStepId = 'sourceType' | 'master' | 'transaction' | 'mapping' | 'review';
 export type DatasetId = 'master' | 'transaction';
@@ -48,6 +49,18 @@ export type TemplateDataSourceConfiguration = {
         transactionForeignKey: string;
     };
     updatedAt?: string;
+};
+
+export type DataSourcePreviewScope = 'master' | 'transactions';
+
+export type DataSourceValidatedFields = Record<DataSourcePreviewScope, string[]>;
+
+export type MaterializedDataSourcePreview = {
+    version: 1;
+    previewData: Record<string, unknown>;
+    validatedFields: DataSourceValidatedFields;
+    sourceFingerprint: string;
+    materializedAt: string;
 };
 
 export type DatasetValidation = {

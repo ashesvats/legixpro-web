@@ -1,6 +1,6 @@
 import { resolvePath } from "./evaluate";
 import { createDiagnostic } from "./source";
-import type { Diagnostic, DslAst, DslNode, StatementData } from "./types";
+import type { Diagnostic, DslAst, DslInterpolationNode, DslNode, StatementData } from "./types";
 
 export const knownTags = new Set([
   "Globals",
@@ -47,7 +47,7 @@ const getAttr = (node: DslNode, name: string): string | undefined => {
 
 const pushDiagnostic = (
   diagnostics: Diagnostic[],
-  node: DslNode,
+  node: Pick<DslNode, "loc"> | DslInterpolationNode,
   message: string,
   code: Diagnostic["code"],
   quickFixes?: Diagnostic["quickFixes"]
@@ -62,6 +62,92 @@ const pushDiagnostic = (
     column: node.loc.column,
     quickFixes,
   });
+};
+
+const parseFilterlessPath = (value: string) => value.split("|")[0]?.trim() ?? "";
+
+const getObjectFieldNames = (value: unknown) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return [];
+  }
+
+  return Object.keys(value);
+};
+
+const isAllowedPlaceholderPath = (
+  path: string,
+  data: StatementData,
+  templateVariables: Set<string>,
+  rowFields: Set<string>,
+) => {
+  if (!path) {
+    return false;
+  }
+
+  if (templateVariables.has(path)) {
+    return true;
+  }
+
+  const [root, second, third] = path.split(".");
+  const masterFields = new Set([
+    ...getObjectFieldNames(data.master),
+    ...getObjectFieldNames(data.customer),
+  ]);
+  const firstTransaction = Array.isArray(data.transactions) ? data.transactions[0] : undefined;
+  const transactionFields = new Set(getObjectFieldNames(firstTransaction));
+
+  if ((root === "master" || root === "customer") && Boolean(second)) {
+    return masterFields.has(second);
+  }
+
+  if (root === "transactions" && /^\d+$/.test(second ?? "") && Boolean(third)) {
+    return transactionFields.has(third);
+  }
+
+  if (!path.includes(".")) {
+    return rowFields.has(path);
+  }
+
+  return false;
+};
+
+const validateInterpolation = (
+  child: DslInterpolationNode,
+  parent: DslNode,
+  data: StatementData,
+  diagnostics: Diagnostic[],
+  templateVariables: Set<string>,
+  rowFields: Set<string>,
+) => {
+  const path = parseFilterlessPath(child.expression);
+  if (!path) {
+    pushDiagnostic(diagnostics, child, "Interpolation must reference a template, master, or transactions variable.", "VALIDATOR_INVALID_PLACEHOLDER");
+    return;
+  }
+
+  if (!isAllowedPlaceholderPath(path, data, templateVariables, rowFields)) {
+    pushDiagnostic(
+      diagnostics,
+      child,
+      `Invalid placeholder "${path}". Use a declared template variable, master.* field, or transactions.* field.`,
+      "VALIDATOR_INVALID_PLACEHOLDER"
+    );
+    return;
+  }
+
+  const validationData = getValidationData(parent, undefined, data);
+  if (resolvePath(path, { data: validationData }) === undefined && !templateVariables.has(path) && !rowFields.has(path)) {
+    pushDiagnostic(diagnostics, child, `Unresolved data path "${path}"`, "VALIDATOR_UNRESOLVED_DATA_PATH");
+  }
+};
+
+const getRowFields = (node: DslNode, parent: DslNode | undefined, data: StatementData) => {
+  const validationData = getValidationData(node, parent, data);
+  if (!validationData || typeof validationData !== "object" || Array.isArray(validationData)) {
+    return new Set<string>();
+  }
+
+  return new Set(Object.keys(validationData));
 };
 
 const visit = (
@@ -107,6 +193,14 @@ const visit = (
 
     if (resolvePath(path.split("|")[0].trim(), { data: validationData }) === undefined) {
       pushDiagnostic(diagnostics, node, `Unresolved data path "${path}"`, "VALIDATOR_UNRESOLVED_DATA_PATH");
+    }
+  }
+
+  const rowFields = getRowFields(node, parent, data);
+
+  for (const child of node.children) {
+    if (child.type === "Interpolation") {
+      validateInterpolation(child, node, data, diagnostics, globals, rowFields);
     }
   }
 

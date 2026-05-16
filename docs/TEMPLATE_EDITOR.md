@@ -189,6 +189,36 @@ Current export behavior:
 - copy a safe subset of computed styles
 - normalize unsupported CSS color functions before export
 
+## Variables Catalog
+
+The editor now exposes a dedicated Variables sidebar tab and an `Insert > Variables` menu with three submenus: `Template`, `Master`, and `Transactions`.
+
+Variable sources are derived from the current DSL and the validated preview snapshot embedded in the template datasource payload.
+
+- `Template`: collected from `<Globals><Var ... /></Globals>` entries in the current DSL source
+- `Master`: collected from the validated master-field catalog in `__dataSourcePreview.validatedFields.master`
+- `Transactions`: collected from the validated transaction-field catalog in `__dataSourcePreview.validatedFields.transactions`
+
+Current insertion behavior:
+
+- template variables insert their declared path, for example `{{globals.bank_name}}`
+- master variables insert the normalized master root, for example `{{master.account_number}}`
+- transaction variables insert a preview-safe indexed path, for example `{{transactions.0.amount}}`
+
+Placeholder validation now rejects interpolations that are not one of:
+
+- a declared template variable
+- a validated `master.*` field
+- a validated `transactions.*` field
+
+Important limitation:
+
+- transaction row fields inside `<Table>` and `<Each>` remain row-scoped. In those contexts, use the row field path such as `amount` rather than the indexed preview path.
+
+## Default Draft
+
+New statement templates now start from a blank starter DSL with an empty `<Globals>` block and a single `<Page>`. The richer sample template remains available for DSL fixtures and reference data.
+
 ## Extension Rules
 
 When adding a new tag or attribute:

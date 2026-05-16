@@ -30,19 +30,26 @@ assert.ok(
   "Malformed closing tag should report a coded mismatch"
 );
 
-const selfClosing = assertParity('<Page id="p"><Field label="Name" path="customer.name" /></Page>');
+const selfClosing = assertParity('<Page id="p"><Field label="Name" path="master.name" /></Page>');
 const field = selfClosing.lezer.ast.children[0];
 assert.ok("children" in field);
 assert.deepEqual(field.children[0], {
   type: "Field",
-  attrs: { label: "Name", path: "customer.name" },
+  attrs: { label: "Name", path: "master.name" },
   loc: { line: 1, column: 14, offset: 13 },
   children: [],
 });
 
-const interpolation = assertParity("<Page id=\"p\">Hello {{ customer.name }}</Page>");
+const interpolation = assertParity("<Page id=\"p\">Hello {{ master.name }}</Page>");
 assert.ok("children" in interpolation.lezer.ast.children[0]);
 assert.equal(interpolation.lezer.ast.children[0].children[1].type, "Interpolation");
+
+const invalidPlaceholder = parseDsl('<Page id="p"><Text>{{ client.name }}</Text></Page>', 'lezer');
+const invalidPlaceholderDiagnostics = validateAst(invalidPlaceholder.ast, sampleData);
+assert.ok(
+  invalidPlaceholderDiagnostics.some((diagnostic) => diagnostic.code === 'VALIDATOR_INVALID_PLACEHOLDER'),
+  'Unknown placeholder roots should report an invalid placeholder diagnostic'
+);
 
 const startedAt = performance.now();
 for (let index = 0; index < 50; index += 1) {

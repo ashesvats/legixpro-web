@@ -5,8 +5,10 @@ export type FilePickerOptions = {
     capture?: 'user' | 'environment';
     directory?: boolean;
     disabled?: boolean;
+    fileTypes?: FilePickerAccept;
     maxFiles?: number;
     multiple?: boolean;
+    onlyFolder?: boolean;
 };
 
 export type SelectedFile = {
@@ -37,12 +39,17 @@ function getRelativePath(file: File): string | null {
     return relativePath && relativePath.length > 0 ? relativePath : null;
 }
 
-export function normalizeFilePickerAccept(accept?: FilePickerAccept): string {
-    if (!accept) {
+function isDirectoryMode(options: FilePickerOptions): boolean {
+    return Boolean(options.directory || options.onlyFolder);
+}
+
+export function normalizeFilePickerAccept(accept?: FilePickerAccept, fileTypes?: FilePickerAccept): string {
+    const value = accept ?? fileTypes;
+    if (!value) {
         return '';
     }
 
-    return Array.isArray(accept) ? accept.join(',') : accept;
+    return Array.isArray(value) ? value.join(',') : value;
 }
 
 function normalizeSelectedFile(file: File): SelectedFile {
@@ -59,15 +66,16 @@ function normalizeSelectedFile(file: File): SelectedFile {
 
 function buildFileInput(options: FilePickerOptions): HTMLInputElement {
     const input = document.createElement('input');
+    const directoryMode = isDirectoryMode(options);
     input.type = 'file';
-    input.accept = normalizeFilePickerAccept(options.accept);
-    input.multiple = Boolean(options.multiple || options.directory);
+    input.accept = normalizeFilePickerAccept(options.accept, options.fileTypes);
+    input.multiple = Boolean(options.multiple || directoryMode);
 
     if (options.capture) {
         input.capture = options.capture;
     }
 
-    if (options.directory) {
+    if (directoryMode) {
         input.setAttribute('directory', '');
         input.setAttribute('webkitdirectory', '');
     }
@@ -138,7 +146,7 @@ export async function openBrowserFileDialog(options: FilePickerOptions = {}): Pr
                 if (!settled && (!input.files || input.files.length === 0)) {
                     finish([]);
                 }
-            }, 350);
+            }, 0);
         };
 
         input.addEventListener('change', handleChange, { once: true });

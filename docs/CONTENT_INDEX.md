@@ -7,6 +7,7 @@
 | `docs/DESIGN.md` | Product or UI design guidance once populated; currently a placeholder |
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |
+| `docs/WORKFLOW.md` | Workflow scheduling, audience selection, channel delivery templates, runtime execution, and UI planning |
 | `docs/TEMPLATE_EDITOR.md` | Template editor internals, AST, parser pipeline, rendering integration |
 | `docs/TEMPLATE_EDITOR_ADVANCE.md` | Advanced DSL or editor-extension work such as new tags, formatters, parser changes |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |

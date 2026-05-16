@@ -1,3 +1,12 @@
+export const blankTemplate = `<Globals>
+</Globals>
+
+<Page id="statement-page-1" size="A4" margin="20mm">
+  <Section title="Statement Template">
+    <Text style="text-base">Start building your statement layout here.</Text>
+  </Section>
+</Page>`;
+
 export const sampleTemplate = `<Globals>
   <Var name="globals.bank_name" type="string" default="Demo Bank" />
   <Var name="globals.bank_tagline" type="string" />
@@ -89,6 +98,15 @@ export const sampleData = {
   statement_period: "01 Apr 2024 - 30 Apr 2024",
   statement_qr: "DEMO-BANK-STMT-123456789012-APR-2024",
   customer: {
+    name: "John Doe",
+    address: "123, MG Road, Opp. Metro Station, Andheri (West), Mumbai 400058",
+    account_number: "123456789012",
+    city_state_pin: "Mumbai, Maharashtra, 400058",
+    account_type: "Savings Account",
+    email: "john.doe@example.com",
+    branch: "Andheri (West)",
+  },
+  master: {
     name: "John Doe",
     address: "123, MG Road, Opp. Metro Station, Andheri (West), Mumbai 400058",
     account_number: "123456789012",

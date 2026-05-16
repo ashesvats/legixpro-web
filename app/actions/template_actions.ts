@@ -8,13 +8,24 @@ import type { Prisma } from '@/lib/generated/prisma/client';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
 import { getFileUserContext } from '@/lib/files/file-user-context';
 import { nodePathExists, readFileNodeTextPreview } from '@/lib/files/file-service';
-import { sampleTemplate } from '@/components/template/editor/samples';
+import { blankTemplate } from '@/components/template/editor/samples';
 import { parseDsl } from '@/components/template/editor/dsl/parser';
 import { validateAst } from '@/components/template/editor/dsl/validator';
 import type { StatementData } from '@/components/template/editor/dsl/types';
 import { DATA_SOURCE_CONFIG_KEY } from '@/components/data-source-configuration/data-source-configuration.types';
-import { extractDataSourceConfiguration, parseCsvHeaderLine } from '@/components/data-source-configuration/data-source-configuration.utils';
-import type { CsvDatasetConfig, DatasetId, TemplateDataSourceConfiguration } from '@/components/data-source-configuration/data-source-configuration.types';
+import {
+  extractDataSourceConfiguration,
+  parseCsvHeaderLine,
+  parseDataSourceJson as parseDataSourceRecord,
+  stripReservedDataSourceKeys,
+  writeMaterializedDataSourcePreview,
+} from '@/components/data-source-configuration/data-source-configuration.utils';
+import type {
+  CsvDatasetConfig,
+  DatasetId,
+  MaterializedDataSourcePreview,
+  TemplateDataSourceConfiguration,
+} from '@/components/data-source-configuration/data-source-configuration.types';
 
 const createTemplateSchema = z.object({
   name: z.string().trim().min(1, 'Template name is required').max(120, 'Template name is too long.'),
@@ -106,6 +117,11 @@ type ActionResponse<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
 
+type PreparedTemplateDataSource = {
+  dataSource: string;
+  preview: MaterializedDataSourcePreview | null;
+};
+
 function parseStatementData(dataSource: string): { data: StatementData | null; hasError: boolean } {
   try {
     return {
@@ -144,12 +160,8 @@ function normalizeLabels(rawLabels: unknown): string[] {
 }
 
 function parseDataSourceJson(dataSource: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(dataSource) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseDataSourceRecord(dataSource);
+  return Object.keys(parsed).length > 0 ? parsed : null;
 }
 
 function getHeaderLine(content: string): string {
@@ -158,6 +170,121 @@ function getHeaderLine(content: string): string {
 
 function sameHeaders(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((header, index) => header === right[index]);
+}
+
+function parseCsvLine(line: string, csv: CsvDatasetConfig['csv']): string[] {
+  const delimiter = csv.delimiter || ',';
+  const qualifier = csv.textQualifier || '"';
+  const escapeCharacter = csv.escapeCharacter || qualifier;
+  const values: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    const nextCharacter = line[index + 1];
+
+    if (character === escapeCharacter && nextCharacter === qualifier) {
+      current += qualifier;
+      index += 1;
+      continue;
+    }
+
+    if (character === qualifier) {
+      inQuotes = !inQuotes;
+      continue;
+    }
+
+    if (!inQuotes && line.slice(index, index + delimiter.length) === delimiter) {
+      values.push(current.trim());
+      current = '';
+      index += delimiter.length - 1;
+      continue;
+    }
+
+    current += character;
+  }
+
+  values.push(current.trim());
+  return values;
+}
+
+function buildCsvPreviewRows(content: string, dataset: CsvDatasetConfig, rowLimit = 24): Array<Record<string, string | null>> {
+  const lines = content.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    return [];
+  }
+
+  const headers = parseCsvHeaderLine(lines[0] ?? '', dataset.csv);
+  if (headers.length === 0) {
+    return [];
+  }
+
+  return lines.slice(1, rowLimit + 1).map((line) => {
+    const values = parseCsvLine(line, dataset.csv);
+    return headers.reduce<Record<string, string | null>>((record, header, index) => {
+      record[header] = values[index] ?? null;
+      return record;
+    }, {});
+  });
+}
+
+function buildPreviewFingerprint(config: TemplateDataSourceConfiguration) {
+  return [config.sources.master, config.sources.transaction]
+    .map((dataset) => [
+      dataset.id,
+      dataset.sampleFileNodeId,
+      dataset.resolvedSamplePath,
+      dataset.csv.delimiter,
+      dataset.csv.textQualifier,
+      dataset.csv.escapeCharacter,
+      dataset.detectedHeaders.join(','),
+    ].join(':'))
+    .join('|');
+}
+
+async function materializeDataSourcePreview(
+  dataSource: string,
+  config: TemplateDataSourceConfiguration,
+): Promise<MaterializedDataSourcePreview> {
+  const userContext = await getFileUserContext();
+  const sourceData = stripReservedDataSourceKeys(parseDataSourceRecord(dataSource));
+  const masterPreviewText = await readFileNodeTextPreview(config.sources.master.sampleFileNodeId, userContext);
+  const transactionPreviewText = await readFileNodeTextPreview(config.sources.transaction.sampleFileNodeId, userContext);
+  const masterRows = buildCsvPreviewRows(masterPreviewText, config.sources.master, 1);
+  const transactionRows = buildCsvPreviewRows(transactionPreviewText, config.sources.transaction);
+  const masterRecord = masterRows[0] ?? {};
+
+  return {
+    version: 1,
+    previewData: {
+      ...sourceData,
+      master: masterRecord,
+      customer: masterRecord,
+      transactions: transactionRows,
+    },
+    validatedFields: {
+      master: config.sources.master.detectedHeaders,
+      transactions: config.sources.transaction.detectedHeaders,
+    },
+    sourceFingerprint: buildPreviewFingerprint(config),
+    materializedAt: new Date().toISOString(),
+  };
+}
+
+async function prepareTemplateDataSource(dataSource: string): Promise<PreparedTemplateDataSource> {
+  const dataSourceJson = parseDataSourceJson(dataSource);
+  if (!dataSourceJson || !dataSourceJson[DATA_SOURCE_CONFIG_KEY]) {
+    return { dataSource, preview: null };
+  }
+
+  const dataSourceConfiguration = extractDataSourceConfiguration(dataSource);
+  const materializedPreview = await materializeDataSourcePreview(dataSource, dataSourceConfiguration);
+
+  return {
+    dataSource: writeMaterializedDataSourcePreview(dataSource, materializedPreview),
+    preview: materializedPreview,
+  };
 }
 
 async function validateDatasetConfiguration(datasetId: DatasetId, dataset: CsvDatasetConfig): Promise<string | null> {
@@ -337,10 +464,10 @@ export async function createTemplate(input: unknown): Promise<ActionResponse<{ i
     return { success: false, error: dataSourceError };
   }
 
-  const dataSource = JSON.stringify({
+  const preparedDataSource = await prepareTemplateDataSource(JSON.stringify({
     ...dataSourceJson,
     [DATA_SOURCE_CONFIG_KEY]: dataSourceConfiguration,
-  }, null, 2);
+  }, null, 2));
 
   const template = await prisma.$transaction(async (tx) => {
     const configuration = await tx.dataSourceConfiguration.create({
@@ -357,8 +484,8 @@ export async function createTemplate(input: unknown): Promise<ActionResponse<{ i
       data: {
         name: parsed.data.name,
         labels: parsed.data.labels,
-        source: sampleTemplate,
-        dataSource,
+        source: blankTemplate,
+        dataSource: preparedDataSource.dataSource,
         dataSourceConfigurationId: configuration.id,
         status: 'DRAFT',
         version: 1,
@@ -397,11 +524,13 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
     return { success: false, error: `Template version changed on server. Reload and try again.` };
   }
 
-  if (hasTemplateValidationErrors(parsed.data.source, parsed.data.dataSource)) {
+  const preparedDataSource = await prepareTemplateDataSource(parsed.data.dataSource);
+
+  if (hasTemplateValidationErrors(parsed.data.source, preparedDataSource.dataSource)) {
     return { success: false, error: 'Fix template errors before saving.' };
   }
 
-  const hasChanges = existing.source !== parsed.data.source || existing.dataSource !== parsed.data.dataSource;
+  const hasChanges = existing.source !== parsed.data.source || existing.dataSource !== preparedDataSource.dataSource;
   if (!hasChanges) {
     if (existing.status === 'PUBLISHED') {
       return { success: false, error: 'Published version is unchanged. Start editing before creating a new draft.' };
@@ -414,7 +543,7 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
     where: { id: parsed.data.templateId },
     data: {
       source: parsed.data.source,
-      dataSource: parsed.data.dataSource,
+      dataSource: preparedDataSource.dataSource,
       status: 'DRAFT',
       version: existing.version + 1,
       approvalRequestedAt: null,

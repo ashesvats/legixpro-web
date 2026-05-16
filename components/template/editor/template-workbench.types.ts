@@ -9,4 +9,4 @@ export type VersionOption = {
     status: TemplateStatusView;
 };
 
-export type SidebarTabId = "template" | "components" | "assets" | "data" | "errors" | "history" | "assistant" | "settings";
+export type SidebarTabId = "template" | "variables" | "components" | "assets" | "data" | "errors" | "history" | "assistant" | "settings";

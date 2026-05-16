@@ -56,9 +56,9 @@ const NAV_ITEMS: NavItem[] = [
         icon: FolderFileStorageIcon,
     },
     {
-        href: '#',
-        label: 'Settings',
-        description: 'Platform configuration & preferences',
+        href: '/workflows',
+        label: 'Workflows',
+        description: 'Design schedule, audience, and delivery channel flows',
         icon: Settings01Icon,
     },
 ];

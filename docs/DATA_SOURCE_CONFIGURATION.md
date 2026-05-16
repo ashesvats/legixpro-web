@@ -8,7 +8,7 @@ For broader template authoring behavior, see `docs/TEMPLATE.md`. For managed sto
 
 Data source configuration defines where template input data comes from and how multiple datasets relate to each other before statement generation runs.
 
-The create statement-template flow stores this configuration in a dedicated `DataSourceConfiguration` database record and links the created `Template` row through `dataSourceConfigurationId`. The same configuration is also embedded inside the template `dataSource` JSON under the reserved `__dataSourceConfiguration` key so the existing preview, validation, and rendering paths can continue to read one sample-data payload.
+The create statement-template flow stores this configuration in a dedicated `DataSourceConfiguration` database record and links the created `Template` row through `dataSourceConfigurationId`. The same configuration is also embedded inside the template `dataSource` JSON under the reserved `__dataSourceConfiguration` key. A validated preview snapshot is materialized at the datasource boundary and stored under `__dataSourcePreview` so the template editor can render preview data and variable catalogs from a normalized server-generated payload instead of guessing from raw sample JSON.
 
 ## Supported And Planned Source Types
 
@@ -54,6 +54,8 @@ The saved configuration should contain only durable, runtime-meaningful values:
 For statement templates created through `/statement-template/create`, the database write is atomic: the action validates the data source configuration, creates the `DataSourceConfiguration` record, and creates the linked statement template in a single Prisma transaction. If either write fails, neither record is kept.
 
 UI-only state, temporary validation state, and open dialog state should not be persisted.
+
+The materialized preview snapshot is derived state, not authoring state. It is persisted as a cache of the last validated preview so the template editor can load quickly and keep using normalized `master` and `transactions` data plus validated field catalogs.
 
 ## Managed File Selection
 

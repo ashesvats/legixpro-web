@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
     AlertCircleIcon,
-    ArrowDown01Icon,
     BarCode01Icon,
     CheckmarkCircle01Icon,
     CodeIcon,
@@ -35,15 +34,24 @@ import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import {
+    Menubar,
+    MenubarContent,
+    MenubarItem,
+    MenubarLabel,
+    MenubarMenu,
+    MenubarSeparator,
+    MenubarSub,
+    MenubarSubContent,
+    MenubarSubTrigger,
+    MenubarTrigger,
+} from "@/components/ui/menubar";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AuthSession } from "@/lib/auth.types";
 import { cn } from "@/lib/utils";
@@ -51,16 +59,18 @@ import { useTemplateEditorStore } from "@/stores/templateEditorStore";
 import { TemplateEditorPreviewPane } from "./TemplateEditorPreviewPane";
 import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
 import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
+import { TemplateVariablesPanel } from "./TemplateVariablesPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
-import { TemplateWorkbenchTopBar } from "./TemplateWorkbenchTopBar";
 import { DataSourceConfigurationPanel } from "@/components/data-source-configuration";
 import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
 import type { SidebarTabId, VersionOption } from "./template-workbench.types";
+import type { TemplateVariableEntry } from "./template-workbench.variables";
+import { buildTemplateVariableSections } from "./template-workbench.variables";
 import { CodeMirrorDslEditor } from "./editor/CodeMirrorDslEditor";
 import type { TemplateEditorApi } from "./editor/api";
 import { createPdfExportClone } from "./editor/pdf-export";
-import { sampleTemplate } from "./samples";
+import { blankTemplate } from "./samples";
 
 export type TemplateWorkbenchProps = {
     session: AuthSession;
@@ -76,7 +86,7 @@ export type TemplateWorkbenchProps = {
 
 const insertItems = [
     { label: "Text", icon: TextIcon, snippet: '<Text style="text-base">New text</Text>' },
-    { label: "Field", icon: CodeIcon, snippet: '<Field label="Label" path="customer.name" />' },
+    { label: "Field", icon: CodeIcon, snippet: '<Field label="Label" path="master.name" />' },
     { label: "Table", icon: LayoutTable01Icon, snippet: '<Table source="transactions">\n  <Column header="Date" path="date" />\n</Table>' },
     { label: "Row", icon: InsertRowIcon, snippet: "<Row>\n  <Column></Column>\n</Row>" },
     { label: "Column", icon: InsertColumnIcon, snippet: '<Column width="50%"></Column>' },
@@ -87,21 +97,7 @@ const insertItems = [
     { label: "Page Break", icon: FileAddIcon, snippet: '<Page id="new-page" size="A4" margin="20mm">\n</Page>' },
 ] as const;
 
-const getDisplayName = (session: AuthSession) => {
-    const name = [session.user.firstName, session.user.lastName].filter(Boolean).join(" ").trim();
-    return name || session.user.email;
-};
-
-const getInitials = (session: AuthSession) => {
-    const initials = [session.user.firstName, session.user.lastName]
-        .filter(Boolean)
-        .map((part) => part?.charAt(0).toUpperCase())
-        .join("");
-
-    return (initials || session.user.email.slice(0, 2)).toUpperCase();
-};
-
-const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "data">> = ["components", "assets", "errors", "history", "assistant", "settings"];
+const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "variables" | "data">> = ["components", "assets", "errors", "history", "assistant", "settings"];
 
 export function TemplateWorkbench({
     session,
@@ -114,6 +110,7 @@ export function TemplateWorkbench({
     initialVersion,
     revisionQuery,
 }: TemplateWorkbenchProps) {
+    void session;
     const router = useRouter();
     const editorApiRef = useRef<TemplateEditorApi | null>(null);
     const previewRef = useRef<HTMLDivElement | null>(null);
@@ -179,9 +176,9 @@ export function TemplateWorkbench({
     const warningCount = diagnostics.filter((diagnostic) => diagnostic.severity === "warning").length;
     const searchMatches = useMemo(() => getSearchMatches(source, searchTerm), [source, searchTerm]);
     const activeSearchIndex = searchMatches.length ? Math.min(activeMatchIndex, searchMatches.length - 1) : 0;
-    const displayName = getDisplayName(session);
-    const activeRole = session.roles[0] ?? "Workspace user";
     const visibleAst = errorCount ? lastGoodAst : pipeline.ast;
+    const variableSections = useMemo(() => buildTemplateVariableSections(pipeline.ast, dataSource), [dataSource, pipeline.ast]);
+    const hasVariableItems = variableSections.some((section) => section.items.length > 0);
 
     const versionOptions = useMemo<VersionOption[]>(() => {
         const options: VersionOption[] = [
@@ -267,7 +264,7 @@ export function TemplateWorkbench({
             return;
         }
 
-        setDraft(() => ({ source: sampleTemplate, dataSource: defaultDataSource }));
+        setDraft(() => ({ source: blankTemplate, dataSource: defaultDataSource }));
         setStatusMessage("Reset locally");
     };
 
@@ -428,6 +425,10 @@ export function TemplateWorkbench({
         setStatusMessage("Inserted DSL element");
     };
 
+    const insertVariable = (variable: TemplateVariableEntry) => {
+        insertSnippet(variable.insertText);
+    };
+
     const replaceCurrentMatch = () => {
         const match = searchMatches[activeSearchIndex];
         if (match === undefined || !isEditing) {
@@ -457,18 +458,6 @@ export function TemplateWorkbench({
 
     return (
         <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-muted/40 text-foreground">
-            {/* <TemplateWorkbenchTopBar
-                templateName={templateName}
-                mode={mode}
-                activeRole={activeRole}
-                displayName={displayName}
-                initials={getInitials(session)}
-                onModeChange={(nextMode) => {
-                    setMode(nextMode);
-                    setIsEditing(nextMode === "edit");
-                }}
-            /> */}
-
             <TemplateWorkbenchHeader
                 templateName={templateName}
                 templateLabels={templateLabels}
@@ -516,12 +505,6 @@ export function TemplateWorkbench({
                         <TabsContent value="template" className="mt-0 grid h-full min-h-0 grid-cols-[minmax(420px,1fr)_minmax(360px,40vw)] overflow-hidden">
                             <section className="flex min-h-0 flex-col overflow-hidden bg-background">
                                 <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-                                    <div className="flex items-center gap-4 text-sm">
-                                        <span className="font-semibold">statement.dsl</span>
-                                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                            <span className="size-2 rounded-full bg-emerald-500" />DSL
-                                        </span>
-                                    </div>
                                     <div className="flex items-center gap-5 text-xs text-muted-foreground">
                                         <span className={cn("flex items-center gap-1.5", errorCount && "text-destructive")}>
                                             <HugeiconsIcon icon={errorCount ? AlertCircleIcon : CheckmarkCircle01Icon} />
@@ -545,60 +528,88 @@ export function TemplateWorkbench({
                                     </div>
                                 </div>
 
-                                <div className="sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-1 border-b bg-background px-3">
-                                    <Button variant="ghost" size="sm" onClick={() => editorApiRef.current?.formatDocument()} disabled={mode !== "edit"}>
-                                        <HugeiconsIcon icon={CodeIcon} data-icon="inline-start" />Format
-                                    </Button>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="sm" disabled={mode !== "edit"}>
+                                <div className="sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-3 border-b bg-background px-3 py-2">
+                                    <Menubar className="border-0 bg-transparent p-0 shadow-none">
+                                        <MenubarMenu>
+                                            <MenubarTrigger>
                                                 <HugeiconsIcon icon={FileAddIcon} data-icon="inline-start" />Insert
-                                                <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start" className="w-48">
-                                            <DropdownMenuGroup>
+                                            </MenubarTrigger>
+                                            <MenubarContent className="w-64">
+                                                <MenubarSub>
+                                                    <MenubarSubTrigger>
+                                                        <HugeiconsIcon icon={CodeIcon} />Variables
+                                                    </MenubarSubTrigger>
+                                                    <MenubarSubContent className="w-72">
+                                                        {hasVariableItems ? variableSections.map((section) => (
+                                                            <MenubarSub key={section.id}>
+                                                                <MenubarSubTrigger>{section.label}</MenubarSubTrigger>
+                                                                <MenubarSubContent className="w-72">
+                                                                    {section.items.length ? section.items.map((item) => (
+                                                                        <MenubarItem key={item.id} onSelect={() => insertVariable(item)} disabled={!isEditing}>
+                                                                            <span className="truncate">{item.label}</span>
+                                                                            <span className="ml-auto truncate text-xs text-muted-foreground">{item.path}</span>
+                                                                        </MenubarItem>
+                                                                    )) : (
+                                                                        <MenubarItem disabled>No variables available</MenubarItem>
+                                                                    )}
+                                                                </MenubarSubContent>
+                                                            </MenubarSub>
+                                                        )) : (
+                                                            <MenubarItem disabled>No variables available</MenubarItem>
+                                                        )}
+                                                    </MenubarSubContent>
+                                                </MenubarSub>
+                                                <MenubarSeparator />
+                                                <MenubarLabel>Elements</MenubarLabel>
                                                 {insertItems.map((item) => (
-                                                    <DropdownMenuItem key={item.label} onSelect={() => insertSnippet(item.snippet)}>
+                                                    <MenubarItem key={item.label} onSelect={() => insertSnippet(item.snippet)} disabled={!isEditing}>
                                                         <HugeiconsIcon icon={item.label === "Barcode / QR" ? BarCode01Icon : item.icon} />
                                                         {item.label}
-                                                    </DropdownMenuItem>
+                                                    </MenubarItem>
                                                 ))}
-                                            </DropdownMenuGroup>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                    <Button variant="ghost" size="sm" onClick={refreshPreview}>
-                                        <HugeiconsIcon icon={ValidationIcon} data-icon="inline-start" />Validate
-                                    </Button>
-                                    <Toggle pressed={wrapEnabled} onPressedChange={setWrapEnabled} variant="outline" size="sm" className="rounded-full">
-                                        Wrap
-                                    </Toggle>
-                                    <Separator orientation="vertical" className="mx-1 h-5" />
-                                    <Toggle
-                                        pressed={searchOpen && searchMode === "search"}
-                                        onPressedChange={() => toggleSearchPanel("search")}
-                                        variant="outline"
-                                        size="sm"
-                                        className="rounded-full"
-                                    >
-                                        <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />Find
-                                    </Toggle>
-                                    <Toggle
-                                        pressed={searchOpen && searchMode === "replace"}
-                                        onPressedChange={() => toggleSearchPanel("replace")}
-                                        variant="outline"
-                                        size="sm"
-                                        className="rounded-full"
-                                    >
-                                        <HugeiconsIcon icon={SearchReplaceIcon} data-icon="inline-start" />Replace
-                                    </Toggle>
-                                    <Separator orientation="vertical" className="mx-1 h-5" />
-                                    <Button variant="ghost" size="icon" aria-label="Undo" onClick={() => editorApiRef.current?.undo()} disabled={!isEditing}>
-                                        <HugeiconsIcon icon={Undo03Icon} />
-                                    </Button>
-                                    <Button variant="ghost" size="icon" aria-label="Redo" onClick={() => editorApiRef.current?.redo()} disabled={!isEditing}>
-                                        <HugeiconsIcon icon={Redo03Icon} />
-                                    </Button>
+                                            </MenubarContent>
+                                        </MenubarMenu>
+
+                                        <MenubarMenu>
+                                            <MenubarTrigger>
+                                                <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />Search
+                                            </MenubarTrigger>
+                                            <MenubarContent className="w-48">
+                                                <MenubarItem onSelect={() => toggleSearchPanel("search")}>
+                                                    <HugeiconsIcon icon={Search01Icon} />Find
+                                                </MenubarItem>
+                                                <MenubarItem onSelect={() => toggleSearchPanel("replace")}>
+                                                    <HugeiconsIcon icon={SearchReplaceIcon} />Replace
+                                                </MenubarItem>
+                                            </MenubarContent>
+                                        </MenubarMenu>
+
+                                        <MenubarMenu>
+                                            <MenubarTrigger>
+                                                <HugeiconsIcon icon={CodeIcon} data-icon="inline-start" />Editor
+                                            </MenubarTrigger>
+                                            <MenubarContent className="w-52">
+                                                <MenubarItem onSelect={() => editorApiRef.current?.formatDocument()} disabled={!isEditing}>
+                                                    <HugeiconsIcon icon={CodeIcon} />Format
+                                                </MenubarItem>
+                                                <MenubarItem onSelect={refreshPreview}>
+                                                    <HugeiconsIcon icon={ValidationIcon} />Validate
+                                                </MenubarItem>
+                                                <MenubarSeparator />
+                                                <MenubarItem onSelect={() => editorApiRef.current?.undo()} disabled={!isEditing}>
+                                                    <HugeiconsIcon icon={Undo03Icon} />Undo
+                                                </MenubarItem>
+                                                <MenubarItem onSelect={() => editorApiRef.current?.redo()} disabled={!isEditing}>
+                                                    <HugeiconsIcon icon={Redo03Icon} />Redo
+                                                </MenubarItem>
+                                                <MenubarSeparator />
+                                                <MenubarItem onSelect={() => setWrapEnabled(!wrapEnabled)}>
+                                                    {wrapEnabled ? "Disable Wrap" : "Enable Wrap"}
+                                                </MenubarItem>
+                                            </MenubarContent>
+                                        </MenubarMenu>
+                                    </Menubar>
+
                                 </div>
 
                                 <div className={cn("grid shrink-0 overflow-hidden border-b bg-muted/30 transition-[grid-template-rows] duration-200", searchOpen ? "grid-rows-[auto]" : "grid-rows-[0fr]")}>
@@ -706,6 +717,14 @@ export function TemplateWorkbench({
                                 readOnly={!isEditing}
                                 isSaving={isMutating}
                                 onSaveConfiguration={saveDataSourceConfiguration}
+                            />
+                        </TabsContent>
+
+                        <TabsContent value="variables" className="mt-0 h-full min-h-0">
+                            <TemplateVariablesPanel
+                                sections={variableSections}
+                                isEditing={isEditing}
+                                onInsertVariable={(value) => insertSnippet(value)}
                             />
                         </TabsContent>
 
