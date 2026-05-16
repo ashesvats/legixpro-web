@@ -6,6 +6,7 @@
 | `docs/CUSTOMERS.md` | Customer module architecture, labels, indexed search, CSV import, and page behavior |
 | `docs/AUTHENTICATION.md` | Authentication, session, middleware, RBAC, permission model, login/logout, auth helpers |
 | `docs/DATA_SOURCE_CONFIGURATION.md` | Template data source configuration architecture, source type roadmap, CSV logic, dynamic file mapping |
+| `docs/EMAIL_TEMPLATE.md` | MJML email template module, database persistence, customer-variable substitution, and render method |
 | `docs/DESIGN.md` | Product or UI design guidance once populated; currently a placeholder |
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |

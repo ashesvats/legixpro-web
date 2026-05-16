@@ -72,6 +72,8 @@ model User {
   targetedActivityLogs   UserActivityLog[]     @relation("ActivityTarget")
   createdTemplates       Template[]            @relation("TemplateCreatedBy")
   updatedTemplates       Template[]            @relation("TemplateUpdatedBy")
+  createdEmailTemplates  EmailTemplate[]       @relation("EmailTemplateCreatedBy")
+  updatedEmailTemplates  EmailTemplate[]       @relation("EmailTemplateUpdatedBy")
   createdCustomers       Customer[]            @relation("CustomerCreatedBy")
   updatedCustomers       Customer[]            @relation("CustomerUpdatedBy")
   createdCustomerFilters CustomerFilter[]      @relation("CustomerFilterCreatedBy")
@@ -123,6 +125,26 @@ model DataSourceConfiguration {
   @@index([sourceType])
   @@index([masterFileNodeId])
   @@index([transactionFileNodeId])
+}
+
+model EmailTemplate {
+  id              String   @id @default(cuid())
+  name            String
+  subject         String
+  mjml            String
+  html            String
+  variableKeys    Json
+  createdByUserId String
+  updatedByUserId String
+  createdByUser   User     @relation("EmailTemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser   User     @relation("EmailTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([name])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
 }
 
 model Role {

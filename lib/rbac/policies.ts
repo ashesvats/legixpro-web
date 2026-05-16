@@ -10,6 +10,9 @@ export const ACCESS_POLICIES = {
     template: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
+    emailTemplates: {
+      anyPermissions: ['templates:view', 'templates:manage'],
+    },
     files: {
       anyPermissions: ['files:view', 'files:manage'],
     },
@@ -43,6 +46,12 @@ export const ACCESS_POLICIES = {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
     templatesWrite: {
+      anyPermissions: ['templates:manage'],
+    },
+    emailTemplatesRead: {
+      anyPermissions: ['templates:view', 'templates:manage'],
+    },
+    emailTemplatesWrite: {
       anyPermissions: ['templates:manage'],
     },
     filesRead: {

@@ -56,6 +56,12 @@ Examples:
 - WhatsApp template: provider template id, parameter mapping, media options
 - SMS template: short text body
 
+Current implementation status:
+
+- Email templates now have a dedicated MJML authoring surface under `/email-templates`
+- Email template rendering supports `customer.*` variables and returns resolved subject plus HTML
+- Workflow execution is still pending; reuse the email render utility when Nodemailer or another provider is wired in
+
 These templates should reference variables from compiled statement output only.
 
 ### 3. Workflow Definition Layer
