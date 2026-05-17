@@ -2,8 +2,10 @@ import mjml2html from 'mjml';
 import {
   DEFAULT_EMAIL_TEMPLATE_SUBJECT,
   DEFAULT_EMAIL_TEMPLATE_MJML,
+  type EmailTemplateTemplateVariableDefinition,
   extractEmailTemplateVariableKeys,
   findUnsupportedEmailTemplateVariables,
+  normalizeEmailTemplateTemplateVariables,
 } from '@/lib/email-templates/variables';
 
 export type EmailTemplateCustomerDataInput = {
@@ -32,6 +34,8 @@ export type EmailTemplateRenderResult = {
   variableKeys: string[];
 };
 
+export type EmailTemplateTemplateDataInput = Record<string, string | number | boolean | Date | null | undefined>;
+
 type EmailTemplateRenderContext = {
   customer: {
     id: string;
@@ -52,6 +56,12 @@ type EmailTemplateRenderContext = {
     labelNames: string;
     metadata: Record<string, unknown>;
   };
+  template: Record<string, unknown>;
+};
+
+type MjmlRenderError = {
+  formattedMessage?: string;
+  message?: string;
 };
 
 function toIsoString(value: string | Date | null | undefined): string {
@@ -109,7 +119,31 @@ export function normalizeEmailTemplateCustomerData(input?: EmailTemplateCustomer
       labelNames: toLabelNames(input?.labels),
       metadata: input?.metadata ?? {},
     },
+    template: {},
   };
+}
+
+function buildTemplateVariableSampleValue(variable: EmailTemplateTemplateVariableDefinition): string {
+  if (variable.type === 'url') {
+    return `https://example.com/${variable.key.replaceAll('_', '-')}`;
+  }
+
+  return variable.label;
+}
+
+function normalizeTemplateVariableData(input: {
+  templateVariables?: EmailTemplateTemplateVariableDefinition[] | null;
+  templateData?: EmailTemplateTemplateDataInput | null;
+}): Record<string, unknown> {
+  const definitions = normalizeEmailTemplateTemplateVariables(input.templateVariables);
+  const data = input.templateData ?? {};
+
+  return Object.fromEntries(
+    definitions.map((variable) => [
+      variable.key,
+      data[variable.key] ?? buildTemplateVariableSampleValue(variable),
+    ]),
+  );
 }
 
 export function buildDefaultEmailTemplateCustomerData(): EmailTemplateCustomerDataInput {
@@ -186,24 +220,31 @@ export async function renderEmailTemplateSource(input: {
   subject?: string;
   mjml?: string;
   customerData?: EmailTemplateCustomerDataInput | null;
+  templateVariables?: EmailTemplateTemplateVariableDefinition[] | null;
+  templateData?: EmailTemplateTemplateDataInput | null;
 }): Promise<EmailTemplateRenderResult> {
   const subject = input.subject?.trim() || DEFAULT_EMAIL_TEMPLATE_SUBJECT;
   const mjml = input.mjml?.trim() || DEFAULT_EMAIL_TEMPLATE_MJML;
   const variableKeys = extractEmailTemplateVariableKeys(subject, mjml);
-  const unsupportedKeys = findUnsupportedEmailTemplateVariables(variableKeys);
+  const templateVariables = normalizeEmailTemplateTemplateVariables(input.templateVariables);
+  const unsupportedKeys = findUnsupportedEmailTemplateVariables(variableKeys, templateVariables);
 
   if (unsupportedKeys.length > 0) {
     throw new Error(`Unsupported variables: ${unsupportedKeys.join(', ')}`);
   }
 
   const context = normalizeEmailTemplateCustomerData(input.customerData);
+  context.template = normalizeTemplateVariableData({
+    templateVariables,
+    templateData: input.templateData,
+  });
   const renderedSubject = substituteTemplateVariables(subject, context);
   const renderedMjml = substituteTemplateVariables(mjml, context);
   const rendered = await mjml2html(renderedMjml, {
     validationLevel: 'strict',
     keepComments: false,
   });
-  const renderErrors = Array.isArray(rendered.errors) ? rendered.errors : [];
+  const renderErrors: MjmlRenderError[] = Array.isArray(rendered.errors) ? rendered.errors : [];
 
   if (renderErrors.length > 0) {
     throw new Error(renderErrors.map((error) => error.formattedMessage || error.message).join('\n'));

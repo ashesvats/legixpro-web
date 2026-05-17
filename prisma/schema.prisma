@@ -74,6 +74,8 @@ model User {
   updatedTemplates       Template[]            @relation("TemplateUpdatedBy")
   createdEmailTemplates  EmailTemplate[]       @relation("EmailTemplateCreatedBy")
   updatedEmailTemplates  EmailTemplate[]       @relation("EmailTemplateUpdatedBy")
+  createdSmsTemplates    SmsTemplate[]         @relation("SmsTemplateCreatedBy")
+  updatedSmsTemplates    SmsTemplate[]         @relation("SmsTemplateUpdatedBy")
   createdCustomers       Customer[]            @relation("CustomerCreatedBy")
   updatedCustomers       Customer[]            @relation("CustomerUpdatedBy")
   createdCustomerFilters CustomerFilter[]      @relation("CustomerFilterCreatedBy")
@@ -128,18 +130,38 @@ model DataSourceConfiguration {
 }
 
 model EmailTemplate {
-  id              String   @id @default(cuid())
-  name            String
-  subject         String
-  mjml            String
-  html            String
-  variableKeys    Json
-  createdByUserId String
-  updatedByUserId String
-  createdByUser   User     @relation("EmailTemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  updatedByUser   User     @relation("EmailTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                String   @id @default(cuid())
+  name              String
+  subject           String
+  mjml              String
+  html              String
+  variableKeys      Json
+  templateVariables Json
+  createdByUserId   String
+  updatedByUserId   String
+  createdByUser     User     @relation("EmailTemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser     User     @relation("EmailTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([name])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model SmsTemplate {
+  id                String   @id @default(cuid())
+  name              String
+  body              String
+  variableKeys      Json
+  templateVariables Json
+  createdByUserId   String
+  updatedByUserId   String
+  createdByUser     User     @relation("SmsTemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser     User     @relation("SmsTemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   @@index([name])
   @@index([updatedAt])

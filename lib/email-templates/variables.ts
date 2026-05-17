@@ -5,6 +5,14 @@ export type EmailTemplateVariableDefinition = {
   example: string;
 };
 
+export type EmailTemplateVariableType = 'string' | 'url';
+
+export type EmailTemplateTemplateVariableDefinition = {
+  key: string;
+  label: string;
+  type: EmailTemplateVariableType;
+};
+
 export const DEFAULT_EMAIL_TEMPLATE_SUBJECT = 'Monthly statement for {{customer.fullName}}';
 
 export const DEFAULT_EMAIL_TEMPLATE_MJML = `<mjml>
@@ -30,10 +38,7 @@ export const DEFAULT_EMAIL_TEMPLATE_MJML = `<mjml>
         </mj-text>
         <mj-divider border-color="#e2e8f0" />
         <mj-text color="#475569" font-size="14px">
-          Source: {{customer.source}}
-        </mj-text>
-        <mj-text color="#475569" font-size="14px">
-          Labels: {{customer.labelNames}}
+          Mobile: {{customer.mobile}}
         </mj-text>
         <mj-button background-color="#0f172a" color="#ffffff" border-radius="999px">
           View Statement
@@ -44,12 +49,6 @@ export const DEFAULT_EMAIL_TEMPLATE_MJML = `<mjml>
 </mjml>`;
 
 export const EMAIL_TEMPLATE_VARIABLES: EmailTemplateVariableDefinition[] = [
-  {
-    key: 'customer.id',
-    label: 'Customer ID',
-    description: 'Internal database identifier for the customer record.',
-    example: 'cm8emailtpl001',
-  },
   {
     key: 'customer.uid',
     label: 'Business UID',
@@ -92,66 +91,6 @@ export const EMAIL_TEMPLATE_VARIABLES: EmailTemplateVariableDefinition[] = [
     description: 'WhatsApp contact number if present.',
     example: '+91 98765 43210',
   },
-  {
-    key: 'customer.source',
-    label: 'Source',
-    description: 'Origin or import source stored for the customer.',
-    example: 'icici-master-import',
-  },
-  {
-    key: 'customer.labelNames',
-    label: 'Label Names',
-    description: 'Comma-separated list of customer label names.',
-    example: 'premium, monthly',
-  },
-  {
-    key: 'customer.emailOpted',
-    label: 'Email Opted',
-    description: 'Boolean opt-in flag for email delivery.',
-    example: 'true',
-  },
-  {
-    key: 'customer.mobileOpted',
-    label: 'Mobile Opted',
-    description: 'Boolean opt-in flag for SMS or mobile delivery.',
-    example: 'false',
-  },
-  {
-    key: 'customer.whatsappOpted',
-    label: 'WhatsApp Opted',
-    description: 'Boolean opt-in flag for WhatsApp delivery.',
-    example: 'false',
-  },
-  {
-    key: 'customer.deliveryOpted',
-    label: 'Delivery Opted',
-    description: 'General delivery eligibility flag.',
-    example: 'true',
-  },
-  {
-    key: 'customer.createdAt',
-    label: 'Created At',
-    description: 'Customer creation timestamp in ISO format.',
-    example: '2026-05-17T10:30:00.000Z',
-  },
-  {
-    key: 'customer.updatedAt',
-    label: 'Updated At',
-    description: 'Customer update timestamp in ISO format.',
-    example: '2026-05-17T10:45:00.000Z',
-  },
-  {
-    key: 'customer.metadata',
-    label: 'Metadata Object',
-    description: 'Root JSON metadata object attached to the customer record.',
-    example: '{"branch":"Ahmedabad Main"}',
-  },
-  {
-    key: 'customer.metadata.<key>',
-    label: 'Metadata Field',
-    description: 'Use any nested metadata path stored in the customer metadata object.',
-    example: 'customer.metadata.branch',
-  },
 ];
 
 const SUPPORTED_VARIABLE_KEYS = new Set(
@@ -159,6 +98,41 @@ const SUPPORTED_VARIABLE_KEYS = new Set(
 );
 
 const VARIABLE_PATTERN = /{{\s*([a-zA-Z0-9_.]+)\s*}}/g;
+
+export const TEMPLATE_VARIABLE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+
+export function toTemplateVariablePath(key: string): string {
+  return `template.${key}`;
+}
+
+export function normalizeEmailTemplateTemplateVariables(raw: unknown): EmailTemplateTemplateVariableDefinition[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const seenKeys = new Set<string>();
+  const variables: EmailTemplateTemplateVariableDefinition[] = [];
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const candidate = entry as Record<string, unknown>;
+    const key = typeof candidate.key === 'string' ? candidate.key.trim() : '';
+    const label = typeof candidate.label === 'string' ? candidate.label.trim() : '';
+    const type = candidate.type === 'url' ? 'url' : candidate.type === 'string' ? 'string' : null;
+
+    if (!TEMPLATE_VARIABLE_KEY_PATTERN.test(key) || !label || !type || seenKeys.has(key)) {
+      continue;
+    }
+
+    seenKeys.add(key);
+    variables.push({ key, label, type });
+  }
+
+  return variables.sort((left, right) => left.key.localeCompare(right.key));
+}
 
 export function extractEmailTemplateVariableKeys(...sources: string[]): string[] {
   const keys = new Set<string>();
@@ -175,14 +149,20 @@ export function extractEmailTemplateVariableKeys(...sources: string[]): string[]
   return [...keys].sort((left, right) => left.localeCompare(right));
 }
 
-export function isSupportedEmailTemplateVariable(key: string): boolean {
+export function isSupportedEmailTemplateVariable(
+  key: string,
+  templateVariables: EmailTemplateTemplateVariableDefinition[] = [],
+): boolean {
   if (SUPPORTED_VARIABLE_KEYS.has(key)) {
     return true;
   }
 
-  return /^customer\.metadata(?:\.[a-zA-Z0-9_-]+)*$/.test(key);
+  return templateVariables.some((variable) => toTemplateVariablePath(variable.key) === key);
 }
 
-export function findUnsupportedEmailTemplateVariables(keys: string[]): string[] {
-  return keys.filter((key) => !isSupportedEmailTemplateVariable(key));
+export function findUnsupportedEmailTemplateVariables(
+  keys: string[],
+  templateVariables: EmailTemplateTemplateVariableDefinition[] = [],
+): string[] {
+  return keys.filter((key) => !isSupportedEmailTemplateVariable(key, templateVariables));
 }

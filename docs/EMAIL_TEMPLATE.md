@@ -15,6 +15,7 @@ Current routes:
 
 - `app/email-templates/page.tsx`
 - `app/email-templates/create/page.tsx`
+- `app/email-templates/[id]/edit/page.tsx`
 
 ## Persistence Model
 
@@ -29,21 +30,28 @@ Current `EmailTemplate` fields:
 - `mjml`
 - `html`
 - `variableKeys`
+- `templateVariables`
 - `createdByUserId`
 - `updatedByUserId`
 - timestamps
 
 `html` stores the latest compiled preview HTML for the saved MJML source. Runtime delivery should still render from stored MJML so customer-specific values are injected on each send.
 
+`templateVariables` stores template-level variable definitions as JSON. Each definition currently contains:
+
+- `key`
+- `label`
+- `type`, currently `string` or `url`
+
 ## Variable Contract
 
-Supported variable root:
+Supported variable roots:
 
 - `customer.*`
+- `template.*`
 
 Current built-in fields:
 
-- `customer.id`
 - `customer.uid`
 - `customer.firstName`
 - `customer.lastName`
@@ -51,19 +59,6 @@ Current built-in fields:
 - `customer.email`
 - `customer.mobile`
 - `customer.whatsapp`
-- `customer.source`
-- `customer.labelNames`
-- `customer.emailOpted`
-- `customer.mobileOpted`
-- `customer.whatsappOpted`
-- `customer.deliveryOpted`
-- `customer.createdAt`
-- `customer.updatedAt`
-
-Metadata support:
-
-- `customer.metadata`
-- any nested metadata path such as `customer.metadata.branch`
 
 Variables use double-brace interpolation in both subject and MJML source:
 
@@ -72,8 +67,18 @@ Monthly statement for {{customer.fullName}}
 ```
 
 ```xml
-<mj-text>Hello {{customer.firstName}}, your source is {{customer.source}}.</mj-text>
+<mj-text>Hello {{customer.firstName}}, your email is {{customer.email}}.</mj-text>
 ```
+
+Template-level variables are defined per email template and use the `template.` root:
+
+```txt
+{{template.file_link}}
+```
+
+Unsupported variables fail preview and save validation. Template variables must be defined on the template before they can be inserted or rendered.
+
+The customer-level variable contract is also reused by the WhatsApp and SMS template modules so channel mappings remain consistent.
 
 ## Rendering
 
@@ -94,6 +99,7 @@ Current render entry points:
 
 - `templateId`
 - `customerData`
+- optional `templateData`
 
 It returns:
 
@@ -107,11 +113,17 @@ This is the intended method to reuse later when wiring Nodemailer in workflow ex
 
 The create page includes:
 
-- template name
-- email subject
-- MJML editor textarea
-- customer variable catalog
-- sample customer JSON editor
-- rendered subject and HTML preview
+- a name dialog that creates a draft template and redirects to `/email-templates/[id]/edit`
 
-The initial preview uses the latest customer record if one exists; otherwise it falls back to a built-in sample customer payload.
+The edit page includes:
+
+- editable template name in the header
+- email subject
+- header save action
+- shadcn Tabs for Designer, Template Variables, and Preview modes
+- a dedicated MJML code editor component with toolbar dropdowns for inserting customer variables, template variables, MJML elements, and color attributes
+- a template variables tab for adding and editing per-template variables
+- a dedicated preview component with rendered subject, detected variables, and compiled HTML output
+- a customer selection dialog that renders the preview with the selected customer record
+
+The initial preview uses the latest customer record if one exists; otherwise it falls back to a built-in sample customer payload. Preview rendering automatically refreshes when the Preview tab is opened. Editor state is shared through `stores/emailTemplateCreateStore.ts` so the designer, template variables tab, preview, and customer dialog stay synchronized without passing large prop chains.

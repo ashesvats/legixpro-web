@@ -13,6 +13,9 @@ export const ACCESS_POLICIES = {
     emailTemplates: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
+    smsTemplates: {
+      anyPermissions: ['templates:view', 'templates:manage'],
+    },
     files: {
       anyPermissions: ['files:view', 'files:manage'],
     },
@@ -52,6 +55,12 @@ export const ACCESS_POLICIES = {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
     emailTemplatesWrite: {
+      anyPermissions: ['templates:manage'],
+    },
+    smsTemplatesRead: {
+      anyPermissions: ['templates:view', 'templates:manage'],
+    },
+    smsTemplatesWrite: {
       anyPermissions: ['templates:manage'],
     },
     filesRead: {

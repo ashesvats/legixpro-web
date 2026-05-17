@@ -26,9 +26,16 @@ type NavItem = {
     label: string;
     description: string;
     icon: typeof UserMultiple02Icon;
+    badgeLabel?: string;
 };
 
-const NAV_ITEMS: NavItem[] = [
+type QuickActionSection = {
+    title: string;
+    description: string;
+    items: NavItem[];
+};
+
+const CORE_NAV_ITEMS: NavItem[] = [
     {
         href: '/users',
         label: 'Users',
@@ -67,6 +74,43 @@ const NAV_ITEMS: NavItem[] = [
     },
 ];
 
+const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
+    {
+        href: '/email-templates',
+        label: 'Email Template',
+        description: 'Compose MJML templates with customer and template-level variables',
+        icon: LegalDocument01Icon,
+        badgeLabel: 'Communication Template',
+    },
+    {
+        href: '/whatsapp-templates',
+        label: 'WhatsApp Template',
+        description: 'Use Facebook library templates and map placeholders to customer fields',
+        icon: Settings01Icon,
+        badgeLabel: 'Communication Template',
+    },
+    {
+        href: '/sms-templates',
+        label: 'SMS Template',
+        description: 'Write SMS templates with customer fields, template variables, and links',
+        icon: TransactionIcon,
+        badgeLabel: 'Communication Template',
+    },
+];
+
+const QUICK_ACTION_SECTIONS: QuickActionSection[] = [
+    {
+        title: 'Operations Modules',
+        description: 'Open the main work areas for administration, customer operations, templates, transactions, storage, and delivery workflows.',
+        items: CORE_NAV_ITEMS,
+    },
+    {
+        title: 'Communication Templates',
+        description: 'Manage message templates by delivery channel and reuse customer-level field mappings.',
+        items: COMMUNICATION_TEMPLATE_ITEMS,
+    },
+];
+
 export default async function DashboardPage() {
     const session = await requireAccessPolicy(ACCESS_POLICIES.pages.dashboard);
     const formatter = new Intl.DateTimeFormat('en-US', {
@@ -85,28 +129,39 @@ export default async function DashboardPage() {
                     <div className="flex flex-col gap-1">
                         <h2 className="font-heading text-2xl font-medium text-foreground">Quick access</h2>
                         <p className="max-w-3xl text-sm text-muted-foreground">
-                            Open the main work areas for administration, customer operations, templates, transactions, storage, and delivery workflows.
+                            Jump into core workspace modules and communication template channels.
                         </p>
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {NAV_ITEMS.map((item) => (
-                            <Link key={item.href} href={item.href} className="group block h-full">
-                                <Card className="h-full border-border/80 transition group-hover:border-primary/40 group-hover:shadow-sm">
-                                    <CardHeader className="gap-4">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex size-11 items-center justify-center rounded-2xl bg-muted text-primary transition-colors group-hover:bg-primary/10">
-                                                <HugeiconsIcon icon={item.icon} size={20} />
-                                            </div>
-                                            <Badge variant="secondary">Module</Badge>
-                                        </div>
-                                        <div className="flex flex-col gap-2">
-                                            <CardTitle className="text-xl">{item.label}</CardTitle>
-                                            <CardDescription>{item.description}</CardDescription>
-                                        </div>
-                                    </CardHeader>
-                                </Card>
-                            </Link>
+                    <div className="flex flex-col gap-8">
+                        {QUICK_ACTION_SECTIONS.map((section) => (
+                            <div key={section.title} className="flex flex-col gap-4">
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="font-heading text-xl font-medium text-foreground">{section.title}</h3>
+                                    <p className="max-w-3xl text-sm text-muted-foreground">{section.description}</p>
+                                </div>
+
+                                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                    {section.items.map((item) => (
+                                        <Link key={item.href} href={item.href} className="group block h-full">
+                                            <Card className="h-full border-border/80 transition group-hover:border-primary/40 group-hover:shadow-sm">
+                                                <CardHeader className="gap-4">
+                                                    <div className="flex items-start justify-between gap-3">
+                                                        <div className="flex size-11 items-center justify-center rounded-2xl bg-muted text-primary transition-colors group-hover:bg-primary/10">
+                                                            <HugeiconsIcon icon={item.icon} size={20} />
+                                                        </div>
+                                                        <Badge variant="secondary">{item.badgeLabel ?? 'Module'}</Badge>
+                                                    </div>
+                                                    <div className="flex flex-col gap-2">
+                                                        <CardTitle className="text-xl">{item.label}</CardTitle>
+                                                        <CardDescription>{item.description}</CardDescription>
+                                                    </div>
+                                                </CardHeader>
+                                            </Card>
+                                        </Link>
+                                    ))}
+                                </div>
+                            </div>
                         ))}
                     </div>
                 </section>
