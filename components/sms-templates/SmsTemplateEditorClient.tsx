@@ -9,6 +9,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -27,6 +35,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { EMAIL_TEMPLATE_VARIABLES, TEMPLATE_VARIABLE_KEY_PATTERN } from '@/lib/email-templates/variables';
 import { renderSmsTemplateSource } from '@/lib/sms-templates/render';
@@ -153,275 +162,269 @@ export function SmsTemplateEditorClient({
                 </Alert>
             ) : null}
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
-                <Card className="shadow-xs">
-                    <CardHeader>
-                        <CardTitle>Template content</CardTitle>
-                        <CardDescription>Use shared customer placeholders and template-scoped variables directly inside the SMS body.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="sms-template-name">Template name</Label>
-                            <Input
-                                id="sms-template-name"
-                                value={name}
-                                onChange={(event) => setName(event.target.value)}
-                                placeholder="Monthly reminder SMS"
-                            />
-                        </div>
+            <Tabs defaultValue="edit-template" className="gap-5">
+                <TabsList>
+                    <TabsTrigger value="edit-template">Edit Template</TabsTrigger>
+                    <TabsTrigger value="variables">Variables</TabsTrigger>
+                </TabsList>
 
-                        <div className="grid gap-2">
-                            <Label htmlFor="sms-template-body">SMS body</Label>
-                            <Textarea
-                                id="sms-template-body"
-                                value={body}
-                                onChange={(event) => setBody(event.target.value)}
-                                placeholder="Hi {{customer.firstName}}, your statement is ready at {{template.statement_link}}"
-                                className="min-h-40"
-                            />
-                        </div>
-
-                        <div className="rounded-2xl border bg-muted/20 p-4">
-                            <div className="flex flex-col gap-3">
-                                <div className="flex flex-col gap-2">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Insert customer fields</p>
-                                    <div className="flex flex-wrap gap-2">
-                                        {EMAIL_TEMPLATE_VARIABLES.map((field) => (
-                                            <Button
-                                                key={field.key}
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => appendToken(field.key)}
-                                            >
-                                                {`{{${field.key}}}`}
+                <TabsContent value="edit-template">
+                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
+                        <Card className="shadow-xs">
+                            <CardHeader className="gap-4">
+                                <div className="flex flex-col gap-1">
+                                    <CardTitle>Template editor</CardTitle>
+                                    <CardDescription>Write the SMS body and insert customer placeholders from a focused editor toolbar.</CardDescription>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button type="button" variant="outline" size="sm">
+                                                <HugeiconsIcon icon={AddToListIcon} data-icon="inline-start" />
+                                                Insert Variable
                                             </Button>
-                                        ))}
-                                    </div>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent className="w-80" align="start">
+                                            <DropdownMenuGroup>
+                                                <DropdownMenuLabel>Customer variables</DropdownMenuLabel>
+                                                {EMAIL_TEMPLATE_VARIABLES.map((field) => (
+                                                    <DropdownMenuItem key={field.key} onSelect={() => appendToken(field.key)}>
+                                                        <div className="flex min-w-0 flex-col gap-0.5">
+                                                            <span className="font-medium">{field.label}</span>
+                                                            <span className="truncate text-xs text-muted-foreground">{field.key}</span>
+                                                        </div>
+                                                    </DropdownMenuItem>
+                                                ))}
+                                            </DropdownMenuGroup>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+                            </CardHeader>
+                            <CardContent className="flex flex-col gap-4">
+                                <div className="grid gap-2">
+                                    <Label htmlFor="sms-template-name">Template name</Label>
+                                    <Input
+                                        id="sms-template-name"
+                                        value={name}
+                                        onChange={(event) => setName(event.target.value)}
+                                        placeholder="Monthly reminder SMS"
+                                    />
                                 </div>
 
-                                <div className="flex flex-col gap-2">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Insert template variables</p>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="sms-template-body">SMS body</Label>
+                                    <Textarea
+                                        id="sms-template-body"
+                                        value={body}
+                                        onChange={(event) => setBody(event.target.value)}
+                                        placeholder="Hi {{customer.firstName}}, your statement is ready at {{template.statement_link}}"
+                                        className="min-h-96"
+                                    />
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="shadow-xs">
+                            <CardHeader>
+                                <CardTitle>Rendered preview</CardTitle>
+                                <CardDescription>Preview uses sample customer values and the current variable mapping configuration.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex flex-col gap-4">
+                                <div className="rounded-2xl border bg-card px-4 py-3">
+                                    <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{preview.body || 'No SMS content yet.'}</p>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <p className="text-sm font-medium text-foreground">Detected placeholders</p>
                                     <div className="flex flex-wrap gap-2">
-                                        {templateVariables.length === 0 ? (
-                                            <p className="text-sm text-muted-foreground">Add a template variable to make placeholders available in the editor.</p>
+                                        {preview.variableKeys.length === 0 ? (
+                                            <Badge variant="outline">No variables detected</Badge>
                                         ) : (
-                                            templateVariables.map((variable) => (
-                                                <Button
-                                                    key={variable.key}
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => appendToken(`template.${variable.key}`)}
-                                                >
-                                                    {`{{template.${variable.key}}}`}
-                                                </Button>
-                                            ))
+                                            preview.variableKeys.map((key) => <Badge key={key} variant="secondary">{key}</Badge>)
                                         )}
                                     </div>
                                 </div>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
 
-                <Card className="shadow-xs">
-                    <CardHeader>
-                        <CardTitle>Rendered preview</CardTitle>
-                        <CardDescription>Preview uses sample customer values and the current variable mapping configuration.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <div className="rounded-2xl border bg-card px-4 py-3">
-                            <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{preview.body || 'No SMS content yet.'}</p>
-                        </div>
-
-                        <div className="space-y-2">
-                            <p className="text-sm font-medium text-foreground">Detected placeholders</p>
-                            <div className="flex flex-wrap gap-2">
-                                {preview.variableKeys.length === 0 ? (
-                                    <Badge variant="outline">No variables detected</Badge>
-                                ) : (
-                                    preview.variableKeys.map((key) => <Badge key={key} variant="secondary">{key}</Badge>)
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                                <HugeiconsIcon icon={LinkSquare02Icon} />
-                                Detected links
-                            </div>
-                            {preview.detectedLinks.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">No links found in the rendered SMS.</p>
-                            ) : (
-                                <div className="flex flex-wrap gap-2">
-                                    {preview.detectedLinks.map((link) => <Badge key={link} variant="secondary">{link}</Badge>)}
-                                </div>
-                            )}
-                        </div>
-
-                        {preview.missingKeys.length > 0 ? (
-                            <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
-                                <p className="text-sm font-medium">Missing mappings</p>
-                                <div className="flex flex-wrap gap-2">
-                                    {preview.missingKeys.map((key) => <Badge key={key} variant="outline">{key}</Badge>)}
-                                </div>
-                            </div>
-                        ) : null}
-                    </CardContent>
-                </Card>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-                <Card className="shadow-xs">
-                    <CardHeader>
-                        <CardTitle>Template variable mapping</CardTitle>
-                        <CardDescription>Define values that are unique to this SMS template, including trackable or expiring links.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
-                            <div className="grid gap-2">
-                                <Label htmlFor="sms-variable-label">Label</Label>
-                                <Input
-                                    id="sms-variable-label"
-                                    value={draftLabel}
-                                    onChange={(event) => {
-                                        const value = event.target.value;
-                                        setDraftLabel(value);
-                                        if (!draftKey.trim()) {
-                                            setDraftKey(normalizeSmsTemplateVariableKey(value));
-                                        }
-                                    }}
-                                    placeholder="Statement link"
-                                />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="sms-variable-key">Key</Label>
-                                <Input
-                                    id="sms-variable-key"
-                                    value={draftKey}
-                                    onChange={(event) => setDraftKey(normalizeSmsTemplateVariableKey(event.target.value))}
-                                    placeholder="statement_link"
-                                />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label>Type</Label>
-                                <Select value={draftType} onValueChange={(value) => setDraftType(value as SmsTemplateVariableType)}>
-                                    <SelectTrigger className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectGroup>
-                                            <SelectItem value="string">String</SelectItem>
-                                            <SelectItem value="url">URL</SelectItem>
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-3 md:flex-row md:items-end">
-                            <div className="grid flex-1 gap-2">
-                                <Label htmlFor="sms-variable-sample-value">Sample value</Label>
-                                <Input
-                                    id="sms-variable-sample-value"
-                                    value={draftSampleValue}
-                                    onChange={(event) => setDraftSampleValue(event.target.value)}
-                                    placeholder={draftType === 'url' ? 'https://example.com/statement' : '31 May 2026'}
-                                />
-                            </div>
-                            <Button type="button" onClick={handleAddVariable}>
-                                <HugeiconsIcon icon={AddToListIcon} data-icon="inline-start" />
-                                Add Variable
-                            </Button>
-                        </div>
-
-                        <div className="rounded-xl border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Label</TableHead>
-                                        <TableHead>Placeholder</TableHead>
-                                        <TableHead>Type</TableHead>
-                                        <TableHead>Sample Value</TableHead>
-                                        <TableHead className="w-20 text-right">Action</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {templateVariables.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                                                No template variables yet.
-                                            </TableCell>
-                                        </TableRow>
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                        <HugeiconsIcon icon={LinkSquare02Icon} />
+                                        Detected links
+                                    </div>
+                                    {preview.detectedLinks.length === 0 ? (
+                                        <p className="text-sm text-muted-foreground">No links found in the rendered SMS.</p>
                                     ) : (
-                                        templateVariables.map((variable) => (
-                                            <TableRow key={variable.key}>
-                                                <TableCell className="font-medium text-foreground">{variable.label}</TableCell>
-                                                <TableCell className="font-mono text-xs text-muted-foreground">{`{{template.${variable.key}}}`}</TableCell>
-                                                <TableCell>
-                                                    <Badge variant="outline">{variable.type === 'url' ? 'URL' : 'String'}</Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Input
-                                                        value={variable.sampleValue}
-                                                        onChange={(event) => {
-                                                            const nextValue = event.target.value;
-                                                            setTemplateVariables((current) => current.map((entry) => (
-                                                                entry.key === variable.key ? { ...entry, sampleValue: nextValue } : entry
-                                                            )));
-                                                        }}
-                                                        placeholder={variable.type === 'url' ? 'https://example.com' : 'Variable value'}
-                                                    />
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() => setTemplateVariables((current) => current.filter((entry) => entry.key !== variable.key))}
-                                                    >
-                                                        Remove
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
+                                        <div className="flex flex-wrap gap-2">
+                                            {preview.detectedLinks.map((link) => <Badge key={link} variant="secondary">{link}</Badge>)}
+                                        </div>
                                     )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
+                                </div>
 
-                <Card className="shadow-xs">
-                    <CardHeader>
-                        <CardTitle>Customer placeholder catalog</CardTitle>
-                        <CardDescription>These shared fields stay aligned with email and WhatsApp template mapping.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="rounded-xl border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Field</TableHead>
-                                        <TableHead>Placeholder</TableHead>
-                                        <TableHead>Sample</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {EMAIL_TEMPLATE_VARIABLES.map((field) => (
-                                        <TableRow key={field.key}>
-                                            <TableCell className="font-medium text-foreground">{field.label}</TableCell>
-                                            <TableCell className="font-mono text-xs text-muted-foreground">{`{{${field.key}}}`}</TableCell>
-                                            <TableCell className="text-muted-foreground">{field.example}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+                                {preview.missingKeys.length > 0 ? (
+                                    <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950">
+                                        <p className="text-sm font-medium">Missing mappings</p>
+                                        <div className="flex flex-wrap gap-2">
+                                            {preview.missingKeys.map((key) => <Badge key={key} variant="outline">{key}</Badge>)}
+                                        </div>
+                                    </div>
+                                ) : null}
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
+
+                <TabsContent value="variables">
+                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+                        <Card className="shadow-xs">
+                            <CardHeader>
+                                <CardTitle>Template variables</CardTitle>
+                                <CardDescription>Define values that are unique to this SMS template, including trackable or expiring links.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex flex-col gap-4">
+                                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="sms-variable-label">Label</Label>
+                                        <Input
+                                            id="sms-variable-label"
+                                            value={draftLabel}
+                                            onChange={(event) => {
+                                                const value = event.target.value;
+                                                setDraftLabel(value);
+                                                if (!draftKey.trim()) {
+                                                    setDraftKey(normalizeSmsTemplateVariableKey(value));
+                                                }
+                                            }}
+                                            placeholder="Statement link"
+                                        />
+                                    </div>
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="sms-variable-key">Key</Label>
+                                        <Input
+                                            id="sms-variable-key"
+                                            value={draftKey}
+                                            onChange={(event) => setDraftKey(normalizeSmsTemplateVariableKey(event.target.value))}
+                                            placeholder="statement_link"
+                                        />
+                                    </div>
+                                    <div className="grid gap-2">
+                                        <Label>Type</Label>
+                                        <Select value={draftType} onValueChange={(value) => setDraftType(value as SmsTemplateVariableType)}>
+                                            <SelectTrigger className="w-full">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectGroup>
+                                                    <SelectItem value="string">String</SelectItem>
+                                                    <SelectItem value="url">URL</SelectItem>
+                                                </SelectGroup>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col gap-3 md:flex-row md:items-end">
+                                    <div className="grid flex-1 gap-2">
+                                        <Label htmlFor="sms-variable-sample-value">Sample value</Label>
+                                        <Input
+                                            id="sms-variable-sample-value"
+                                            value={draftSampleValue}
+                                            onChange={(event) => setDraftSampleValue(event.target.value)}
+                                            placeholder={draftType === 'url' ? 'https://example.com/statement' : '31 May 2026'}
+                                        />
+                                    </div>
+                                    <Button type="button" onClick={handleAddVariable}>
+                                        <HugeiconsIcon icon={AddToListIcon} data-icon="inline-start" />
+                                        Add Variable
+                                    </Button>
+                                </div>
+
+                                <div className="rounded-xl border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Label</TableHead>
+                                                <TableHead>Placeholder</TableHead>
+                                                <TableHead>Type</TableHead>
+                                                <TableHead>Sample Value</TableHead>
+                                                <TableHead className="w-20 text-right">Action</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {templateVariables.length === 0 ? (
+                                                <TableRow>
+                                                    <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                                                        No template variables yet.
+                                                    </TableCell>
+                                                </TableRow>
+                                            ) : (
+                                                templateVariables.map((variable) => (
+                                                    <TableRow key={variable.key}>
+                                                        <TableCell className="font-medium text-foreground">{variable.label}</TableCell>
+                                                        <TableCell className="font-mono text-xs text-muted-foreground">{`{{template.${variable.key}}}`}</TableCell>
+                                                        <TableCell>
+                                                            <Badge variant="outline">{variable.type === 'url' ? 'URL' : 'String'}</Badge>
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Input
+                                                                value={variable.sampleValue}
+                                                                onChange={(event) => {
+                                                                    const nextValue = event.target.value;
+                                                                    setTemplateVariables((current) => current.map((entry) => (
+                                                                        entry.key === variable.key ? { ...entry, sampleValue: nextValue } : entry
+                                                                    )));
+                                                                }}
+                                                                placeholder={variable.type === 'url' ? 'https://example.com' : 'Variable value'}
+                                                            />
+                                                        </TableCell>
+                                                        <TableCell className="text-right">
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                onClick={() => setTemplateVariables((current) => current.filter((entry) => entry.key !== variable.key))}
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ))
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="shadow-xs">
+                            <CardHeader>
+                                <CardTitle>Customer variables</CardTitle>
+                                <CardDescription>These shared placeholders are available inside the editor insert dropdown.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="rounded-xl border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Field</TableHead>
+                                                <TableHead>Placeholder</TableHead>
+                                                <TableHead>Sample</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {EMAIL_TEMPLATE_VARIABLES.map((field) => (
+                                                <TableRow key={field.key}>
+                                                    <TableCell className="font-medium text-foreground">{field.label}</TableCell>
+                                                    <TableCell className="font-mono text-xs text-muted-foreground">{`{{${field.key}}}`}</TableCell>
+                                                    <TableCell className="text-muted-foreground">{field.example}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
+            </Tabs>
         </div>
     );
 }

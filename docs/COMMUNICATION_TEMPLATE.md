@@ -37,15 +37,18 @@ Current implementation is intentionally UI-only and uses local dummy data that r
 Key behavior:
 
 - no custom code editor for WhatsApp templates
-- templates are selected from a mock Facebook library list
+- templates appear in a dedicated mock Facebook library list route
+- each template opens in a separate read-only detail route for review
 - placeholder tokens such as `{{1}}`, `{{2}}` are mapped to:
   - customer-level fields (`customer.*`)
   - template-level variables (`template.*`)
 - preview rendering resolves mapped values using sample customer data and template variable sample values
+- single-template review uses tabs and a WhatsApp-style phone frame preview
 
 Notes:
 
 - no live Facebook API integration yet
+- no WhatsApp template edit route yet
 - status values are informational placeholders
 
 ## SMS Templates

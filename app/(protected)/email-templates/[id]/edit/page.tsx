@@ -97,7 +97,6 @@ export default async function EditEmailTemplatePage({ params }: EditEmailTemplat
 
     return (
         <div className="min-h-screen bg-background">
-            <AppHeader session={session} />
             <div className="min-h-0 flex-1 border-b bg-background/95 px-4 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
                 <div className="mx-auto w-full">
                     <Breadcrumb>

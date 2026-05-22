@@ -34,15 +34,15 @@ export function CustomersModuleTabs({ activeTab, customers, labels, filters }: C
 
     return (
         <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-4">
-            <div className="rounded-2xl border bg-muted/20 p-2">
-                <TabsList className="h-auto w-full rounded-2xl bg-transparent p-0">
-                    <TabsTrigger value="customers" className="min-h-16 flex-1 rounded-xl px-4 py-3 data-active:bg-background data-active:shadow-sm">
+            <div className="rounded-2xl border bg-card p-1.5 shadow-xs">
+                <TabsList className="h-auto w-full rounded-xl bg-transparent p-0">
+                    <TabsTrigger value="customers" className="min-h-14 flex-1 rounded-xl px-4 py-3 data-active:bg-primary/8 data-active:text-primary data-active:shadow-none">
                         <div className="flex flex-col items-start text-left">
                             <span className="font-medium">Customers</span>
                             <span className="text-xs text-muted-foreground">Browse customer records with saved filters and labels</span>
                         </div>
                     </TabsTrigger>
-                    <TabsTrigger value="filters" className="min-h-16 flex-1 rounded-xl px-4 py-3 data-active:bg-background data-active:shadow-sm">
+                    <TabsTrigger value="filters" className="min-h-14 flex-1 rounded-xl px-4 py-3 data-active:bg-primary/8 data-active:text-primary data-active:shadow-none">
                         <div className="flex flex-col items-start text-left">
                             <span className="font-medium">Filters</span>
                             <span className="text-xs text-muted-foreground">Manage reusable banking segments backed by JSON rules</span>

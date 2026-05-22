@@ -116,7 +116,12 @@ Returned import stats include:
 
 Page route:
 
-- `app/customers/page.tsx`
+- `app/(protected)/customers/page.tsx`
+
+Shared protected shell:
+
+- `app/(protected)/layout.tsx`
+- provides the primary workspace sidebar and top navigation shared by protected pages
 
 Main client component:
 

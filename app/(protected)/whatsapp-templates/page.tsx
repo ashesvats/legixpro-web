@@ -3,6 +3,7 @@ import { WhatsAppTemplateLibraryClient } from '@/components/whatsapp-templates/W
 import { AppHeader } from '@/components/shared/AppHeader';
 import { requireAccessPolicy } from '@/lib/auth';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
+import { listWhatsAppTemplates } from '@/lib/whatsapp-templates/library';
 import {
     Breadcrumb,
     BreadcrumbItem,
@@ -14,6 +15,7 @@ import {
 
 export default async function WhatsAppTemplatesPage() {
     const session = await requireAccessPolicy(ACCESS_POLICIES.pages.emailTemplates);
+    const templates = listWhatsAppTemplates();
 
     return (
         <div className="min-h-screen bg-background">
@@ -37,7 +39,7 @@ export default async function WhatsAppTemplatesPage() {
             </div>
 
             <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-                <WhatsAppTemplateLibraryClient />
+                <WhatsAppTemplateLibraryClient templates={templates} />
             </main>
         </div>
     );

@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { requireAccessPolicy } from '@/lib/auth';
-import { AppHeader } from '@/components/shared/AppHeader';
 import { Badge } from '@/components/ui/badge';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
 import {
@@ -16,10 +15,12 @@ import {
     UserGroupIcon,
     LegalDocument01Icon,
     TransactionIcon,
-    Settings01Icon,
     FolderFileStorageIcon,
+    Settings01Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator, BreadcrumbPage } from '@/components/ui/breadcrumb';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 
 type NavItem = {
     href: string;
@@ -66,12 +67,6 @@ const CORE_NAV_ITEMS: NavItem[] = [
         description: 'Browse the private file catalog and manage access',
         icon: FolderFileStorageIcon,
     },
-    {
-        href: '/workflows',
-        label: 'Workflows',
-        description: 'Design schedule, audience, and delivery channel flows',
-        icon: Settings01Icon,
-    },
 ];
 
 const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
@@ -101,7 +96,7 @@ const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
 const QUICK_ACTION_SECTIONS: QuickActionSection[] = [
     {
         title: 'Operations Modules',
-        description: 'Open the main work areas for administration, customer operations, templates, transactions, storage, and delivery workflows.',
+        description: 'Open the main work areas for administration, customer operations, templates, transactions, and storage.',
         items: CORE_NAV_ITEMS,
     },
     {
@@ -119,8 +114,29 @@ export default async function DashboardPage() {
     });
 
     return (
-        <div className="min-h-screen bg-background">
-            <AppHeader session={session} />
+        <>
+            <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+                <div className="flex items-center gap-2 px-4">
+                    <SidebarTrigger className="-ml-1" />
+                    <Separator
+                        orientation="vertical"
+                        className="mr-2 data-[orientation=vertical]:h-4"
+                    />
+                    <Breadcrumb>
+                        <BreadcrumbList>
+                            <BreadcrumbItem className="hidden md:block">
+                                <BreadcrumbLink href="#">
+                                    Build Your Application
+                                </BreadcrumbLink>
+                            </BreadcrumbItem>
+                            <BreadcrumbSeparator className="hidden md:block" />
+                            <BreadcrumbItem>
+                                <BreadcrumbPage>Data Fetching</BreadcrumbPage>
+                            </BreadcrumbItem>
+                        </BreadcrumbList>
+                    </Breadcrumb>
+                </div>
+            </header>
 
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
 
@@ -193,8 +209,7 @@ export default async function DashboardPage() {
                         </p>
                     </CardContent>
                 </Card>
-            </div>
-        </div>
+            </div></>
     );
 }
 
