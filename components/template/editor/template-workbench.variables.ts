@@ -1,7 +1,7 @@
-import { extractDataSourceConfiguration, extractMaterializedDataSourcePreview } from "@/components/data-source-configuration";
+import { customerFields, transactionFields } from "@/config/template-fields";
 import type { DslAst, DslNode } from "./dsl/types";
 
-export type TemplateVariableScope = "template" | "master" | "transactions";
+export type TemplateVariableScope = "template" | "customer" | "transactions";
 
 export type TemplateVariableEntry = {
     id: string;
@@ -26,34 +26,9 @@ function getStringAttr(node: DslNode, name: string) {
     return typeof value === "string" ? value : undefined;
 }
 
-function parseDataSourceRoot(dataSource: string) {
-    try {
-        const parsed = JSON.parse(dataSource) as unknown;
-        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-    } catch {
-        return {};
-    }
-}
-
 function lastSegment(value: string) {
     const segments = value.split(".").filter(Boolean);
     return segments[segments.length - 1] ?? value;
-}
-
-function resolveMasterRoot(parsed: Record<string, unknown>) {
-    if (parsed.customer && typeof parsed.customer === "object" && !Array.isArray(parsed.customer)) {
-        return "customer";
-    }
-
-    if (parsed.master && typeof parsed.master === "object" && !Array.isArray(parsed.master)) {
-        return "master";
-    }
-
-    if (parsed.globals && typeof parsed.globals === "object" && !Array.isArray(parsed.globals)) {
-        return "globals";
-    }
-
-    return "customer";
 }
 
 function visitTemplateVariables(node: DslNode, insideGlobals: boolean, entries: TemplateVariableEntry[], seen: Set<string>) {
@@ -88,40 +63,30 @@ function buildTemplateVariables(ast: DslAst) {
     return entries;
 }
 
-function buildMasterVariables(dataSource: string) {
-    const parsed = parseDataSourceRoot(dataSource);
-    const config = extractDataSourceConfiguration(dataSource);
-    const materializedPreview = extractMaterializedDataSourcePreview(dataSource);
-    const masterRoot = materializedPreview ? "master" : resolveMasterRoot(parsed);
-    const headers = materializedPreview?.validatedFields.master ?? config.sources.master.detectedHeaders;
-
-    return headers.map((header) => ({
-        id: `master:${header}`,
-        label: header,
-        path: `${masterRoot}.${header}`,
-        insertText: `{{${masterRoot}.${header}}}`,
-        scope: "master" as const,
-        type: "field",
+function buildCustomerVariables(): TemplateVariableEntry[] {
+    return customerFields.map((field) => ({
+        id: `customer:${field.key}`,
+        label: field.label,
+        path: `customer.${field.key}`,
+        insertText: `{{customer.${field.key}}}`,
+        scope: "customer",
+        type: field.type,
     }));
 }
 
-function buildTransactionVariables(dataSource: string) {
-    const config = extractDataSourceConfiguration(dataSource);
-    const materializedPreview = extractMaterializedDataSourcePreview(dataSource);
-    const headers = materializedPreview?.validatedFields.transactions ?? config.sources.transaction.detectedHeaders;
-
-    return headers.map((header) => ({
-        id: `transactions:${header}`,
-        label: header,
-        path: `transactions.0.${header}`,
-        insertText: `{{transactions.0.${header}}}`,
-        scope: "transactions" as const,
-        type: "field",
-        detail: `Row scope: ${header}`,
+function buildTransactionVariables(): TemplateVariableEntry[] {
+    return transactionFields.map((field) => ({
+        id: `transactions:${field.key}`,
+        label: field.label,
+        path: `transactions.0.${field.key}`,
+        insertText: `{{transactions.0.${field.key}}}`,
+        scope: "transactions",
+        type: field.type,
+        detail: `Row scope: ${field.key}`,
     }));
 }
 
-export function buildTemplateVariableSections(ast: DslAst, dataSource: string): TemplateVariableSection[] {
+export function buildTemplateVariableSections(ast: DslAst): TemplateVariableSection[] {
     return [
         {
             id: "template",
@@ -131,18 +96,18 @@ export function buildTemplateVariableSections(ast: DslAst, dataSource: string): 
             items: buildTemplateVariables(ast),
         },
         {
-            id: "master",
-            label: "Master",
-            description: "Fields detected from the configured master data source.",
-            emptyMessage: "Master dataset headers will appear after the data source configuration is validated.",
-            items: buildMasterVariables(dataSource),
+            id: "customer",
+            label: "Customer",
+            description: "Fields exposed from the Customer master record (see config/template-fields.ts).",
+            emptyMessage: "Customer fields are configured in config/template-fields.ts.",
+            items: buildCustomerVariables(),
         },
         {
             id: "transactions",
             label: "Transactions",
-            description: "Fields detected from the configured transaction data source.",
-            emptyMessage: "Transaction dataset headers will appear after the data source configuration is validated.",
-            items: buildTransactionVariables(dataSource),
+            description: "Fields exposed from each Transaction row (see config/template-fields.ts).",
+            emptyMessage: "Transaction fields are configured in config/template-fields.ts.",
+            items: buildTransactionVariables(),
         },
     ];
 }

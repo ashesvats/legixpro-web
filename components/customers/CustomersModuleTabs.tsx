@@ -7,6 +7,7 @@ import type {
     CustomerListResult,
 } from '@/app/actions/customer_actions';
 import { CustomerFiltersPanel } from '@/components/customers/CustomerFiltersPanel';
+import { CustomersScopedSidebar } from '@/components/customers/CustomersScopedSidebar';
 import { CustomersTable } from '@/components/customers/CustomersTable';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -52,7 +53,16 @@ export function CustomersModuleTabs({ activeTab, customers, labels, filters }: C
             </div>
 
             <TabsContent value="customers" className="mt-0">
-                <CustomersTable customers={customers} labels={labels} filters={filters} />
+                <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+                    <CustomersScopedSidebar
+                        filters={filters}
+                        labels={labels}
+                        selectedFilterIds={customers.filterIds}
+                        selectedLabelIds={customers.labelIds}
+                        search={customers.search}
+                    />
+                    <CustomersTable customers={customers} labels={labels} />
+                </div>
             </TabsContent>
 
             <TabsContent value="filters" className="mt-0">

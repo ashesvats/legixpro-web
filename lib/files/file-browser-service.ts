@@ -49,7 +49,7 @@ export function normalizeFilePickerAccept(accept?: FilePickerAccept, fileTypes?:
         return '';
     }
 
-    return Array.isArray(value) ? value.join(',') : value;
+    return typeof value === 'string' ? value : value.join(',');
 }
 
 function normalizeSelectedFile(file: File): SelectedFile {

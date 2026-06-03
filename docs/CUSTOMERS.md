@@ -123,20 +123,29 @@ Shared protected shell:
 - `app/(protected)/layout.tsx`
 - provides the primary workspace sidebar and top navigation shared by protected pages
 
-Main client component:
+Main client components:
 
-- `components/customers/CustomersModuleTabs.tsx`
+- `components/customers/CustomersScopedSidebar.tsx`
+- `components/customers/CustomersTable.tsx`
+- `components/customers/CustomerFiltersPanel.tsx`
 
 Current page capabilities:
 
-- shadcn tabs for `Customers` and `Filters`
+- dedicated customers workspace route at `app/(protected)/customers/page.tsx` with no in-page tab switcher
+- dedicated filters management sub-route at `app/(protected)/customers/filters/page.tsx`
+- filters management is accessed from the shared app sidebar navigation instead of page-level buttons
+- filters route uses the same split workspace pattern as customers, with a left saved-filter sidebar and right create/edit viewer
+- customer-scoped left sidebar for controls with full-height layout in the customers workspace
+- customer data actions such as add/import are rendered in the right-side data pane above the table
+- customer search input is located in the left controls sidebar
+- saved filters support multi-select and show matching customer counts
+- labels support multi-select and show assigned customer counts
+- quick search boxes inside sidebar sections for both filter list and label list
+- sidebar selections sync to URL query params and refresh customer results
+- selected filters and labels are shown on the right side above the customer table
 - server-backed pagination
-- indexed search input
-- select a saved customer filter from the customer list toolbar
-- create shared saved filters from raw JSON in the Filters tab
-- create labels
-- assign labels to customers
-- import customers from CSV and review summary stats
+- create shared saved filters from raw JSON in the filters page
+- assign labels to customers from table row actions
 
 ## Saved Filter JSON Contract
 

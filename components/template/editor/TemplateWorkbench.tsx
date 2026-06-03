@@ -61,7 +61,6 @@ import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
 import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
 import { TemplateVariablesPanel } from "./TemplateVariablesPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
-import { DataSourceConfigurationPanel } from "@/components/data-source-configuration";
 import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
 import type { SidebarTabId, VersionOption } from "./template-workbench.types";
@@ -97,7 +96,7 @@ const insertItems = [
     { label: "Page Break", icon: FileAddIcon, snippet: '<Page id="new-page" size="A4" margin="20mm">\n</Page>' },
 ] as const;
 
-const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "variables" | "data">> = ["components", "assets", "errors", "history", "assistant", "settings"];
+const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "variables">> = ["components", "assets", "errors", "history", "assistant", "settings"];
 
 export function TemplateWorkbench({
     session,
@@ -177,7 +176,7 @@ export function TemplateWorkbench({
     const searchMatches = useMemo(() => getSearchMatches(source, searchTerm), [source, searchTerm]);
     const activeSearchIndex = searchMatches.length ? Math.min(activeMatchIndex, searchMatches.length - 1) : 0;
     const visibleAst = errorCount ? lastGoodAst : pipeline.ast;
-    const variableSections = useMemo(() => buildTemplateVariableSections(pipeline.ast, dataSource), [dataSource, pipeline.ast]);
+    const variableSections = useMemo(() => buildTemplateVariableSections(pipeline.ast), [pipeline.ast]);
     const hasVariableItems = variableSections.some((section) => section.items.length > 0);
 
     const versionOptions = useMemo<VersionOption[]>(() => {
@@ -272,50 +271,6 @@ export function TemplateWorkbench({
         const next = buildPipeline(source, dataSource);
         setPipeline(next);
         setStatusMessage("Preview refreshed");
-    };
-
-    const saveDataSourceConfiguration = async (nextDataSource: string) => {
-        if (isMutating) {
-            return false;
-        }
-
-        if (!isEditing) {
-            setStatusMessage("Switch to Edit Mode before saving data source configuration.");
-            return false;
-        }
-
-        const nextPipeline = buildPipeline(source, nextDataSource);
-        setPipeline(nextPipeline);
-
-        const nextErrorCount = [...nextPipeline.dataDiagnostics, ...nextPipeline.diagnostics]
-            .filter((diagnostic) => diagnostic.severity === "error").length;
-
-        if (nextErrorCount > 0) {
-            setStatusMessage("Fix validation errors before saving data source configuration.");
-            return false;
-        }
-
-        setIsMutating(true);
-        setStatusMessage("Saving data source configuration...");
-
-        try {
-            const response = await updateTemplateDraft({ templateId, source, dataSource: nextDataSource, baseVersion: version });
-
-            if (!response.success) {
-                setStatusMessage(response.error === "No changes to save." ? "No data source changes to save." : response.error);
-                return response.error === "No changes to save.";
-            }
-
-            setDraft((value) => ({ ...value, dataSource: nextDataSource }));
-            setVersion(response.data.version);
-            setWorkflowStatus(response.data.status);
-            setSelectedVersionSlot("current");
-            setStatusMessage("Data source configuration saved");
-            router.refresh();
-            return true;
-        } finally {
-            setIsMutating(false);
-        }
     };
 
     const submitForApproval = async () => {
@@ -707,16 +662,6 @@ export function TemplateWorkbench({
                                 data={pipeline.data}
                                 previewRef={previewRef}
                                 onZoomChange={setZoom}
-                            />
-                        </TabsContent>
-
-                        <TabsContent value="data" className="mt-0 h-full min-h-0">
-                            <DataSourceConfigurationPanel
-                                key={dataSource}
-                                dataSource={dataSource}
-                                readOnly={!isEditing}
-                                isSaving={isMutating}
-                                onSaveConfiguration={saveDataSourceConfiguration}
                             />
                         </TabsContent>
 

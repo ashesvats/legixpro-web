@@ -114,24 +114,28 @@ Returned import stats include:
 
 ## UI Surface
 
-Page route:
+Page routes:
 
-- `app/customers/page.tsx`
+- `app/(protected)/customers/page.tsx`
+- `app/(protected)/customers/filters/page.tsx`
 
-Main client component:
+Main client components:
 
-- `components/customers/CustomersModuleTabs.tsx`
+- `components/customers/CustomersScopedSidebar.tsx`
+- `components/customers/CustomersTable.tsx`
+- `components/customers/CustomerFiltersPanel.tsx`
 
 Current page capabilities:
 
-- shadcn tabs for `Customers` and `Filters`
+- dedicated customers page with a full-height customer controls sidebar
+- customer search is handled from the controls sidebar
+- saved filters and labels support multi-select from the sidebar
+- sidebar lists show customer counts for filters and labels
+- quick in-sidebar search for filter and label lists
+- selected filters and labels are displayed above the customer table on the right side
 - server-backed pagination
-- indexed search input
-- select a saved customer filter from the customer list toolbar
-- create shared saved filters from raw JSON in the Filters tab
-- create labels
+- create shared saved filters from raw JSON in the filters page
 - assign labels to customers
-- import customers from CSV and review summary stats
 
 ## Saved Filter JSON Contract
 

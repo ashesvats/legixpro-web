@@ -12,6 +12,7 @@ export default function Page({ children }: { children: React.ReactNode }) {
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset>
+
           {children}
         </SidebarInset>
       </SidebarProvider>

@@ -206,7 +206,6 @@ async function wipeDatabase(): Promise<void> {
     await tx.fileNodeAccessAudit.deleteMany();
     await tx.fileNodeAccessRule.deleteMany();
     await tx.template.deleteMany();
-    await tx.dataSourceConfiguration.deleteMany();
     await tx.fileNode.updateMany({
       data: {
         parentId: null,

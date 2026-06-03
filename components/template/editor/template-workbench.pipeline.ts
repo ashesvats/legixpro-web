@@ -3,7 +3,6 @@ import type { Diagnostic, DslAst, StatementData } from "./dsl/types";
 import { parseDsl } from "./dsl/parser";
 import { validateAst } from "./dsl/validator";
 import { sampleData } from "./samples";
-import { extractPreviewData } from "@/components/data-source-configuration";
 
 export type PipelineState = {
     ast: DslAst;
@@ -16,7 +15,11 @@ export const defaultDataSource = JSON.stringify(sampleData, null, 2);
 
 const parseJsonData = (source: string): { data: StatementData; diagnostics: Diagnostic[] } => {
     try {
-        return { data: extractPreviewData(source) as StatementData, diagnostics: [] };
+        const parsed = JSON.parse(source) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return { data: parsed as StatementData, diagnostics: [] };
+        }
+        return { data: sampleData, diagnostics: [] };
     } catch (error) {
         return {
             data: sampleData,

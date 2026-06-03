@@ -40,6 +40,22 @@ enum TemplateStatus {
   ARCHIVED
 }
 
+enum WorkflowDocumentOutputFormat {
+  PDF
+}
+
+enum WorkflowDefinitionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  ARCHIVED
+}
+
+enum WorkflowTriggerType {
+  MANUAL
+  SCHEDULE
+}
+
 enum FileNodeType {
   FOLDER
   FILE
@@ -57,76 +73,65 @@ enum FileAccessEffect {
 }
 
 model User {
-  id                     String                @id @default(cuid())
-  email                  String                @unique
-  passwordHash           String
-  firstName              String?
-  lastName               String?
-  isActive               Boolean               @default(true)
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
-  sessions               Session[]
-  userRoles              UserRole[]
-  notifications          Notification[]
-  activityLogs           UserActivityLog[]     @relation("ActivityActor")
-  targetedActivityLogs   UserActivityLog[]     @relation("ActivityTarget")
-  createdTemplates       Template[]            @relation("TemplateCreatedBy")
-  updatedTemplates       Template[]            @relation("TemplateUpdatedBy")
-  createdEmailTemplates  EmailTemplate[]       @relation("EmailTemplateCreatedBy")
-  updatedEmailTemplates  EmailTemplate[]       @relation("EmailTemplateUpdatedBy")
-  createdSmsTemplates    SmsTemplate[]         @relation("SmsTemplateCreatedBy")
-  updatedSmsTemplates    SmsTemplate[]         @relation("SmsTemplateUpdatedBy")
-  createdCustomers       Customer[]            @relation("CustomerCreatedBy")
-  updatedCustomers       Customer[]            @relation("CustomerUpdatedBy")
-  createdCustomerFilters CustomerFilter[]      @relation("CustomerFilterCreatedBy")
-  updatedCustomerFilters CustomerFilter[]      @relation("CustomerFilterUpdatedBy")
-  uploadedFileNodes      FileNode[]            @relation("FileUploadedBy")
-  fileAccessRules        FileNodeAccessRule[]  @relation("FileAccessRuleUser")
-  fileAccessAudits       FileNodeAccessAudit[] @relation("FileAccessAuditUser")
+  id                        String                @id @default(cuid())
+  email                     String                @unique
+  passwordHash              String
+  firstName                 String?
+  lastName                  String?
+  isActive                  Boolean               @default(true)
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @updatedAt
+  sessions                  Session[]
+  userRoles                 UserRole[]
+  notifications             Notification[]
+  activityLogs              UserActivityLog[]     @relation("ActivityActor")
+  targetedActivityLogs      UserActivityLog[]     @relation("ActivityTarget")
+  createdTemplates          Template[]            @relation("TemplateCreatedBy")
+  updatedTemplates          Template[]            @relation("TemplateUpdatedBy")
+  createdEmailTemplates     EmailTemplate[]       @relation("EmailTemplateCreatedBy")
+  updatedEmailTemplates     EmailTemplate[]       @relation("EmailTemplateUpdatedBy")
+  createdSmsTemplates       SmsTemplate[]         @relation("SmsTemplateCreatedBy")
+  updatedSmsTemplates       SmsTemplate[]         @relation("SmsTemplateUpdatedBy")
+  createdCustomers          Customer[]            @relation("CustomerCreatedBy")
+  updatedCustomers          Customer[]            @relation("CustomerUpdatedBy")
+  createdCustomerFilters    CustomerFilter[]      @relation("CustomerFilterCreatedBy")
+  updatedCustomerFilters    CustomerFilter[]      @relation("CustomerFilterUpdatedBy")
+  createdTransactionFilters TransactionFilter[]   @relation("TransactionFilterCreatedBy")
+  updatedTransactionFilters TransactionFilter[]   @relation("TransactionFilterUpdatedBy")
+  createdWorkflowAudiences  WorkflowAudience[]    @relation("WorkflowAudienceCreatedBy")
+  updatedWorkflowAudiences  WorkflowAudience[]    @relation("WorkflowAudienceUpdatedBy")
+  createdWorkflowDocuments  WorkflowDocumentDefinition[] @relation("WorkflowDocumentCreatedBy")
+  updatedWorkflowDocuments  WorkflowDocumentDefinition[] @relation("WorkflowDocumentUpdatedBy")
+  createdWorkflowDefinitions WorkflowDefinition[] @relation("WorkflowDefinitionCreatedBy")
+  updatedWorkflowDefinitions WorkflowDefinition[] @relation("WorkflowDefinitionUpdatedBy")
+  uploadedFileNodes         FileNode[]            @relation("FileUploadedBy")
+  fileAccessRules           FileNodeAccessRule[]  @relation("FileAccessRuleUser")
+  fileAccessAudits          FileNodeAccessAudit[] @relation("FileAccessAuditUser")
 }
 
 model Template {
-  id                        String                   @id @default(cuid())
-  name                      String
-  labels                    Json
-  source                    String
-  dataSource                String
-  status                    TemplateStatus           @default(DRAFT)
-  version                   Int                      @default(1)
-  approvalRequestedAt       DateTime?
-  approvedAt                DateTime?
-  publishedAt               DateTime?
-  dataSourceConfigurationId String?                  @unique
-  dataSourceConfiguration   DataSourceConfiguration? @relation(fields: [dataSourceConfigurationId], references: [id], onDelete: Restrict)
-  createdByUserId           String
-  updatedByUserId           String
-  createdByUser             User                     @relation("TemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  updatedByUser             User                     @relation("TemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
-  createdAt                 DateTime                 @default(now())
-  updatedAt                 DateTime                 @updatedAt
+  id                  String         @id @default(cuid())
+  name                String
+  labels              Json
+  source              String
+  dataSource          String
+  status              TemplateStatus @default(DRAFT)
+  version             Int            @default(1)
+  approvalRequestedAt DateTime?
+  approvedAt          DateTime?
+  publishedAt         DateTime?
+  createdByUserId     String
+  updatedByUserId     String
+  createdByUser       User           @relation("TemplateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser       User           @relation("TemplateUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  workflowDocuments   WorkflowDocumentDefinition[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   @@index([status])
   @@index([updatedAt])
   @@index([createdByUserId])
   @@index([updatedByUserId])
-  @@index([dataSourceConfigurationId])
-}
-
-model DataSourceConfiguration {
-  id                    String    @id @default(cuid())
-  sourceType            String
-  configuration         Json
-  masterFileNodeId      String?
-  transactionFileNodeId String?
-  masterFileNode        FileNode? @relation("DataSourceConfigMasterFile", fields: [masterFileNodeId], references: [id], onDelete: SetNull)
-  transactionFileNode   FileNode? @relation("DataSourceConfigTransactionFile", fields: [transactionFileNodeId], references: [id], onDelete: SetNull)
-  template              Template?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-
-  @@index([sourceType])
-  @@index([masterFileNodeId])
-  @@index([transactionFileNodeId])
 }
 
 model EmailTemplate {
@@ -201,10 +206,9 @@ model FileNode {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
-  accessRules                         FileNodeAccessRule[]
-  accessAudits                        FileNodeAccessAudit[]
-  masterDataSourceConfigurations      DataSourceConfiguration[] @relation("DataSourceConfigMasterFile")
-  transactionDataSourceConfigurations DataSourceConfiguration[] @relation("DataSourceConfigTransactionFile")
+  accessRules  FileNodeAccessRule[]
+  accessAudits FileNodeAccessAudit[]
+  workflowDocuments WorkflowDocumentDefinition[] @relation("WorkflowStorageFolder")
 
   @@unique([parentId, name])
   @@index([parentId, name])
@@ -272,6 +276,7 @@ model Customer {
   updatedByUser   User?           @relation("CustomerUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
   source          String?
   labels          CustomerLabel[]
+  transactions    Transaction[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -282,6 +287,20 @@ model Customer {
   @@index([source])
   @@index([createdByUserId])
   @@index([updatedByUserId])
+}
+
+model Transaction {
+  id              String   @id @default(cuid())
+  customerUid     String
+  customer        Customer @relation(fields: [customerUid], references: [uid], onDelete: Restrict)
+  transactionDate DateTime
+  description     String
+  referenceNumber String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([customerUid, transactionDate])
+  @@index([referenceNumber])
 }
 
 model Label {
@@ -302,18 +321,42 @@ model CustomerLabel {
 }
 
 model CustomerFilter {
-  id              String   @id @default(cuid())
-  name            String
-  description     String?
-  definition      Json
-  createdByUserId String?
-  updatedByUserId String?
-  createdByUser   User?    @relation("CustomerFilterCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedByUser   User?    @relation("CustomerFilterUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                 String              @id @default(cuid())
+  name               String
+  description        String?
+  definition         Json
+  createdByUserId    String?
+  updatedByUserId    String?
+  createdByUser      User?               @relation("CustomerFilterCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedByUser      User?               @relation("CustomerFilterUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  transactionFilters TransactionFilter[]
+  workflowAudiences  WorkflowAudience[]  @relation("WorkflowAudienceCustomerFilter")
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([name])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+  @@index([updatedAt])
+}
+
+model TransactionFilter {
+  id               String         @id @default(cuid())
+  name             String
+  description      String?
+  customerFilterId String
+  customerFilter   CustomerFilter @relation(fields: [customerFilterId], references: [id], onDelete: Restrict)
+  definition       Json
+  createdByUserId  String?
+  updatedByUserId  String?
+  createdByUser    User?          @relation("TransactionFilterCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedByUser    User?          @relation("TransactionFilterUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  workflowAudiences WorkflowAudience[]   @relation("WorkflowAudienceTransactionFilter")
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([name])
+  @@index([customerFilterId])
   @@index([createdByUserId])
   @@index([updatedByUserId])
   @@index([updatedAt])
@@ -395,4 +438,80 @@ model UserActivityLog {
   @@index([targetUserId])
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+model WorkflowAudience {
+  id                  String             @id @default(cuid())
+  name                String
+  description         String?
+  customerFilterId    String
+  transactionFilterId String?
+  customerFilter      CustomerFilter     @relation("WorkflowAudienceCustomerFilter", fields: [customerFilterId], references: [id], onDelete: Restrict)
+  transactionFilter   TransactionFilter? @relation("WorkflowAudienceTransactionFilter", fields: [transactionFilterId], references: [id], onDelete: SetNull)
+  createdByUserId     String
+  updatedByUserId     String
+  createdByUser       User               @relation("WorkflowAudienceCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser       User               @relation("WorkflowAudienceUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([name])
+  @@index([customerFilterId])
+  @@index([transactionFilterId])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model WorkflowDocumentDefinition {
+  id                String                       @id @default(cuid())
+  name              String
+  description       String?
+  statementTemplateId String
+  outputFormat      WorkflowDocumentOutputFormat @default(PDF)
+  storageFolderNodeId String?
+  filenamePattern   String
+  linkTtlDays       Int                          @default(30)
+  statementTemplate Template                     @relation(fields: [statementTemplateId], references: [id], onDelete: Restrict)
+  storageFolderNode FileNode?                    @relation("WorkflowStorageFolder", fields: [storageFolderNodeId], references: [id], onDelete: SetNull)
+  createdByUserId   String
+  updatedByUserId   String
+  createdByUser     User                         @relation("WorkflowDocumentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser     User                         @relation("WorkflowDocumentUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  @@index([name])
+  @@index([statementTemplateId])
+  @@index([storageFolderNodeId])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model WorkflowDefinition {
+  id                String                  @id @default(cuid())
+  name              String
+  description       String?
+  status            WorkflowDefinitionStatus @default(DRAFT)
+  triggerType       WorkflowTriggerType
+  triggerConfig     Json
+  draftGraph        Json
+  compiledDefinition Json?
+  version           Int                     @default(1)
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  activatedAt       DateTime?
+  createdByUserId   String
+  updatedByUserId   String
+  createdByUser     User                    @relation("WorkflowDefinitionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser     User                    @relation("WorkflowDefinitionUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([status])
+  @@index([triggerType])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
 }

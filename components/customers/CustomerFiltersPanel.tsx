@@ -3,23 +3,20 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { createCustomerFilter, type CustomerFilterListItem } from '@/app/actions/customer_actions';
+import {
+    createCustomerFilter,
+    updateCustomerFilter,
+    type CustomerFilterListItem,
+} from '@/app/actions/customer_actions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Add01Icon, Alert02Icon, FilterHorizontalIcon } from '@hugeicons/core-free-icons';
+import { useCustomerFilters } from '@/components/customers/useCustomerFilters';
+import { cn } from '@/lib/utils';
+import { Add01Icon, Alert02Icon, FilterHorizontalIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -63,46 +60,45 @@ const DEFAULT_FILTER_DEFINITION = JSON.stringify(
 
 type CustomerFiltersPanelProps = {
     filters: CustomerFilterListItem[];
+    selectedFilterId?: string;
 };
 
-type CreateCustomerFilterDialogProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
+function formatDefinition(definition: CustomerFilterListItem['definition']): string {
+    return JSON.stringify(definition, null, 2);
+}
+
+type CustomerFilterEditorProps = {
+    selectedFilter: CustomerFilterListItem | null;
+    onSelectFilter: (filterId: string | null) => void;
 };
 
-function CreateCustomerFilterDialog({ open, onOpenChange }: CreateCustomerFilterDialogProps) {
+function CustomerFilterEditor({ selectedFilter, onSelectFilter }: CustomerFilterEditorProps) {
     const router = useRouter();
-    const [name, setName] = useState('');
-    const [description, setDescription] = useState('');
-    const [definition, setDefinition] = useState(DEFAULT_FILTER_DEFINITION);
+    const [name, setName] = useState(selectedFilter?.name ?? '');
+    const [description, setDescription] = useState(selectedFilter?.description ?? '');
+    const [definition, setDefinition] = useState(
+        selectedFilter ? formatDefinition(selectedFilter.definition) : DEFAULT_FILTER_DEFINITION,
+    );
     const [error, setError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const reset = () => {
-        setName('');
-        setDescription('');
-        setDefinition(DEFAULT_FILTER_DEFINITION);
-        setError(null);
-        setIsSubmitting(false);
-    };
-
-    const handleOpenChange = (nextOpen: boolean) => {
-        if (!nextOpen) {
-            reset();
-        }
-
-        onOpenChange(nextOpen);
-    };
-
-    const handleSubmit = async () => {
+    const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
         setIsSubmitting(true);
         setError(null);
 
-        const result = await createCustomerFilter({
+        const input = {
             name,
             description,
             definition,
-        });
+        };
+
+        const result = selectedFilter
+            ? await updateCustomerFilter({
+                filterId: selectedFilter.id,
+                ...input,
+            })
+            : await createCustomerFilter(input);
 
         if (!result.success) {
             setError(result.error);
@@ -110,22 +106,24 @@ function CreateCustomerFilterDialog({ open, onOpenChange }: CreateCustomerFilter
             return;
         }
 
-        toast.success('Customer filter saved.');
+        toast.success(selectedFilter ? 'Customer filter updated.' : 'Customer filter created.');
+        onSelectFilter(result.data.id);
         router.refresh();
-        handleOpenChange(false);
+        setIsSubmitting(false);
     };
 
     return (
-        <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-3xl">
-                <DialogHeader>
-                    <DialogTitle>Create customer filter</DialogTitle>
-                    <DialogDescription>
-                        Save a versioned JSON filter definition now so a visual rule builder can target the same structure later.
-                    </DialogDescription>
-                </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <div className="grid gap-4">
+                    {error ? (
+                        <Alert variant="destructive">
+                            <HugeiconsIcon icon={Alert02Icon} data-icon="alert" />
+                            <AlertTitle>Unable to save filter</AlertTitle>
+                            <AlertDescription>{error}</AlertDescription>
+                        </Alert>
+                    ) : null}
 
-                <div className="grid gap-4 py-2">
                     <div className="grid gap-2">
                         <Label htmlFor="customer-filter-name">Name</Label>
                         <Input
@@ -133,6 +131,7 @@ function CreateCustomerFilterDialog({ open, onOpenChange }: CreateCustomerFilter
                             value={name}
                             onChange={(event) => setName(event.target.value)}
                             placeholder="Mobile customers with onboarding labels"
+                            required
                         />
                     </div>
 
@@ -152,7 +151,7 @@ function CreateCustomerFilterDialog({ open, onOpenChange }: CreateCustomerFilter
                             id="customer-filter-definition"
                             value={definition}
                             onChange={(event) => setDefinition(event.target.value)}
-                            className="min-h-96 font-mono text-xs"
+                            className="min-h-120 font-mono text-xs"
                             spellCheck={false}
                         />
                         <p className="text-xs text-muted-foreground">
@@ -160,116 +159,148 @@ function CreateCustomerFilterDialog({ open, onOpenChange }: CreateCustomerFilter
                         </p>
                     </div>
 
-                    {error ? (
-                        <Alert variant="destructive">
-                            <HugeiconsIcon icon={Alert02Icon} data-icon="alert" />
-                            <AlertTitle>Unable to save filter</AlertTitle>
-                            <AlertDescription>{error}</AlertDescription>
-                        </Alert>
+                    {selectedFilter ? (
+                        <div className="rounded-xl bg-muted/50 p-3 text-sm text-foreground">
+                            <p className="font-medium">Current Summary</p>
+                            <p className="mt-1 text-muted-foreground">{selectedFilter.summary}</p>
+                        </div>
                     ) : null}
                 </div>
+            </div>
 
-                <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
-                        Cancel
-                    </Button>
-                    <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
-                        <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
-                        {isSubmitting ? 'Saving…' : 'Save filter'}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+            <div className="flex shrink-0 items-center justify-between border-t px-6 py-4">
+                <p className="text-xs text-muted-foreground">
+                    {selectedFilter
+                        ? selectedFilter.updatedByName
+                            ? `Last updated ${dateFormatter.format(new Date(selectedFilter.updatedAt))} by ${selectedFilter.updatedByName}`
+                            : `Last updated ${dateFormatter.format(new Date(selectedFilter.updatedAt))}`
+                        : 'New filters are saved immediately to the shared customer filters list.'}
+                </p>
+
+                <Button type="submit" className="rounded-xl" disabled={isSubmitting}>
+                    <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+                    {isSubmitting ? 'Saving…' : selectedFilter ? 'Save Changes' : 'Create Filter'}
+                </Button>
+            </div>
+        </form>
     );
 }
 
-export function CustomerFiltersPanel({ filters }: CustomerFiltersPanelProps) {
-    const [createOpen, setCreateOpen] = useState(false);
+export function CustomerFiltersPanel({ filters, selectedFilterId }: CustomerFiltersPanelProps) {
+    const {
+        filterQuery,
+        setFilterQuery,
+        visibleFilters,
+        selectedFilter,
+        updateSelectedFilter,
+    } = useCustomerFilters({ filters, selectedFilterId });
 
     return (
-        <>
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-                <Card>
-                    <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="space-y-1">
-                            <CardTitle>Saved customer filters</CardTitle>
-                            <CardDescription>
-                                Filters are shared across users and stored as JSON definitions that can later power a GUI rule builder.
-                            </CardDescription>
-                        </div>
+        <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl border bg-card">
+            <aside className="flex h-full w-80 shrink-0 flex-col border-r bg-background/60">
+                <div className="flex shrink-0 flex-col gap-4 border-b p-5">
+                    <div className="space-y-1">
+                        <h2 className="text-base font-semibold">Customer Filters</h2>
+                        <p className="text-xs text-muted-foreground">
+                            Select a saved filter to edit it, or start a new one from the left sidebar.
+                        </p>
+                    </div>
 
-                        <Button type="button" onClick={() => setCreateOpen(true)}>
-                            <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
-                            New filter
-                        </Button>
-                    </CardHeader>
+                    <Button type="button" className="w-full rounded-xl" onClick={() => updateSelectedFilter(null)}>
+                        <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+                        New Filter
+                    </Button>
 
-                    <CardContent className="grid gap-4">
-                        {filters.length > 0 ? filters.map((filter) => (
-                            <div key={filter.id} className="rounded-2xl border p-4">
-                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <h3 className="font-medium text-foreground">{filter.name}</h3>
-                                            <Badge variant="secondary">v{filter.definition.version}</Badge>
+                    <div className="relative">
+                        <HugeiconsIcon
+                            icon={Search01Icon}
+                            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                            value={filterQuery}
+                            onChange={(event) => setFilterQuery(event.target.value)}
+                            placeholder="Search filters"
+                            className="rounded-xl pl-10"
+                        />
+                    </div>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                    <div className="space-y-2">
+                        {visibleFilters.length > 0 ? visibleFilters.map((filter) => {
+                            const isSelected = selectedFilter?.id === filter.id;
+
+                            return (
+                                <Button
+                                    key={filter.id}
+                                    type="button"
+                                    variant="ghost"
+                                    className={cn(
+                                        'h-auto w-full justify-start rounded-xl px-3 py-3 text-left',
+                                        isSelected && 'bg-primary/10 text-primary hover:bg-primary/10',
+                                    )}
+                                    onClick={() => updateSelectedFilter(filter.id)}
+                                >
+                                    <div className="flex w-full min-w-0 items-start gap-3">
+                                        <div className="pt-0.5">
+                                            {isSelected ? (
+                                                <HugeiconsIcon icon={Tick02Icon} size={16} />
+                                            ) : (
+                                                <HugeiconsIcon icon={FilterHorizontalIcon} size={16} className="text-muted-foreground" />
+                                            )}
                                         </div>
-                                        {filter.description ? (
-                                            <p className="text-sm text-muted-foreground">{filter.description}</p>
-                                        ) : null}
+                                        <div className="min-w-0 flex-1 space-y-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="truncate font-medium">{filter.name}</span>
+                                                <Badge variant="secondary">v{filter.definition.version}</Badge>
+                                            </div>
+                                            {filter.description ? (
+                                                <p className="line-clamp-2 text-xs text-muted-foreground">{filter.description}</p>
+                                            ) : null}
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                                <span>{filter.customerCount} customers</span>
+                                                <span>Updated {dateFormatter.format(new Date(filter.updatedAt))}</span>
+                                            </div>
+                                        </div>
                                     </div>
-
-                                    <div className="text-xs text-muted-foreground sm:text-right">
-                                        <div>Updated {dateFormatter.format(new Date(filter.updatedAt))}</div>
-                                        <div>{filter.updatedByName ? `by ${filter.updatedByName}` : 'Shared filter'}</div>
-                                    </div>
-                                </div>
-
-                                <div className="mt-4 grid gap-3">
-                                    <div className="rounded-xl bg-muted/50 p-3 text-sm text-foreground">
-                                        {filter.summary}
-                                    </div>
-
-                                    <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-xs text-muted-foreground">
-                                        {JSON.stringify(filter.definition, null, 2)}
-                                    </pre>
-                                </div>
-                            </div>
-                        )) : (
-                            <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-                                No saved customer filters yet. Create one to segment customers by opt-ins, labels, and dates.
+                                </Button>
+                            );
+                        }) : (
+                            <div className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                No saved filters match the current search.
                             </div>
                         )}
-                    </CardContent>
-                </Card>
+                    </div>
+                </div>
+            </aside>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <HugeiconsIcon icon={FilterHorizontalIcon} />
-                            Filter JSON contract
-                        </CardTitle>
-                        <CardDescription>
-                            The first version uses raw JSON. Future GUI work should target this structure instead of introducing a separate filter format.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4 text-sm text-muted-foreground">
-                        <div className="rounded-xl bg-muted/50 p-3">
-                            Root fields: <span className="font-mono text-foreground">version</span>, <span className="font-mono text-foreground">root</span>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="flex shrink-0 flex-col gap-3 border-b px-6 py-5 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="space-y-1">
+                        <h2 className="text-base font-semibold">
+                            {selectedFilter ? 'Edit Customer Filter' : 'Create Customer Filter'}
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            {selectedFilter
+                                ? 'Adjust the saved filter definition and keep the customer segment in sync.'
+                                : 'Create a new reusable customer filter based on the JSON rule definition.'}
+                        </p>
+                    </div>
+
+                    {selectedFilter ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">v{selectedFilter.definition.version}</Badge>
+                            <Badge variant="outline">{selectedFilter.customerCount} customers</Badge>
                         </div>
-                        <div className="rounded-xl bg-muted/50 p-3">
-                            Group node: <span className="font-mono text-foreground">type: group</span> with <span className="font-mono text-foreground">operator: and | or</span>
-                        </div>
-                        <div className="rounded-xl bg-muted/50 p-3">
-                            Condition nodes: boolean opt-ins, labels with any/all/none operators, and date rules on <span className="font-mono text-foreground">createdAt</span> or <span className="font-mono text-foreground">updatedAt</span>
-                        </div>
-                        <pre className="overflow-x-auto rounded-xl border bg-background p-3 text-xs text-muted-foreground">
-                            {DEFAULT_FILTER_DEFINITION}
-                        </pre>
-                    </CardContent>
-                </Card>
+                    ) : null}
+                </div>
+
+                <CustomerFilterEditor
+                    key={selectedFilter?.id ?? 'new-filter'}
+                    selectedFilter={selectedFilter}
+                    onSelectFilter={updateSelectedFilter}
+                />
             </div>
-
-            <CreateCustomerFilterDialog open={createOpen} onOpenChange={setCreateOpen} />
-        </>
+        </div>
     );
 }

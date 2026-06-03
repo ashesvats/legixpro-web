@@ -4,10 +4,8 @@ import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-    createLabel,
     importCustomersCsv,
     updateCustomerLabels,
-    type CustomerFilterListItem,
     type CustomerImportStats,
     type CustomerLabelOption,
     type CustomerListItem,
@@ -27,12 +25,8 @@ import {
 } from '@/components/ui/dialog';
 import {
     DropdownMenu,
-    DropdownMenuCheckboxItem,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -51,9 +45,7 @@ import {
     Add01Icon,
     Alert02Icon,
     Csv01Icon,
-    FilterHorizontalIcon,
     MoreVerticalIcon,
-    Search01Icon,
     Tick02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -68,12 +60,6 @@ const dateFormatter = new Intl.DateTimeFormat('en-US', {
 type CustomersTableProps = {
     customers: CustomerListResult;
     labels: CustomerLabelOption[];
-    filters: CustomerFilterListItem[];
-};
-
-type CreateLabelDialogProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
 };
 
 type ManageCustomerLabelsDialogProps = {
@@ -202,105 +188,6 @@ function parseCsv(text: string): Record<string, string>[] {
             return record;
         }, {});
     });
-}
-
-function CreateLabelDialog({ open, onOpenChange }: CreateLabelDialogProps) {
-    const router = useRouter();
-    const [name, setName] = useState('');
-    const [description, setDescription] = useState('');
-    const [error, setError] = useState<string | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const reset = () => {
-        setName('');
-        setDescription('');
-        setError(null);
-        setIsSubmitting(false);
-    };
-
-    const handleOpenChange = (nextOpen: boolean) => {
-        if (!nextOpen) {
-            reset();
-        }
-
-        onOpenChange(nextOpen);
-    };
-
-    const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        setError(null);
-        setIsSubmitting(true);
-
-        const result = await createLabel({
-            name,
-            description: description || undefined,
-        });
-
-        setIsSubmitting(false);
-
-        if (!result.success) {
-            setError(result.error);
-            return;
-        }
-
-        toast.success('Label created');
-        router.refresh();
-        reset();
-        onOpenChange(false);
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle>Create label</DialogTitle>
-                    <DialogDescription>
-                        Add reusable customer labels for segmentation and filtering.
-                    </DialogDescription>
-                </DialogHeader>
-
-                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                    {error ? (
-                        <Alert variant="destructive">
-                            <HugeiconsIcon icon={Alert02Icon} />
-                            <AlertTitle>Unable to create label</AlertTitle>
-                            <AlertDescription>{error}</AlertDescription>
-                        </Alert>
-                    ) : null}
-
-                    <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="customer-label-name">Name</Label>
-                        <Input
-                            id="customer-label-name"
-                            value={name}
-                            onChange={(event) => setName(event.target.value)}
-                            placeholder="High Value"
-                            required
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="customer-label-description">Description</Label>
-                        <Input
-                            id="customer-label-description"
-                            value={description}
-                            onChange={(event) => setDescription(event.target.value)}
-                            placeholder="Customers eligible for premium servicing"
-                        />
-                    </div>
-
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancel
-                        </Button>
-                        <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? 'Creating…' : 'Create label'}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
 }
 
 function ManageCustomerLabelsDialog({
@@ -555,13 +442,12 @@ function CustomerImportDialog({ open, onOpenChange }: CustomerImportDialogProps)
     );
 }
 
-export function CustomersTable({ customers, labels, filters }: CustomersTableProps) {
+export function CustomersTable({ customers, labels }: CustomersTableProps) {
     const pathname = usePathname();
     const router = useRouter();
     const searchParams = useSearchParams();
-    const [createLabelOpen, setCreateLabelOpen] = useState(false);
-    const [importOpen, setImportOpen] = useState(false);
     const [labelDialogCustomer, setLabelDialogCustomer] = useState<CustomerListItem | null>(null);
+    const [importOpen, setImportOpen] = useState(false);
     const selectedLabelNames = labels
         .filter((label) => customers.labelIds.includes(label.id))
         .map((label) => label.name);
@@ -582,45 +468,6 @@ export function CustomersTable({ customers, labels, filters }: CustomersTablePro
         router.replace(queryString ? `${pathname}?${queryString}` : pathname);
     };
 
-    const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-
-        const formData = new FormData(event.currentTarget);
-        const nextSearch = String(formData.get('q') ?? '').trim();
-        updateQuery({ q: nextSearch || null, page: '1' });
-    };
-
-    const handleFilterChange = (value: string) => {
-        updateQuery({
-            filterId: value === 'all' ? null : value,
-            page: '1',
-        });
-    };
-
-    const handleToggleLabel = (labelId: string, checked: boolean) => {
-        const next = new Set(customers.labelIds);
-
-        if (checked) {
-            next.add(labelId);
-        } else {
-            next.delete(labelId);
-        }
-
-        updateQuery({
-            labels: next.size > 0 ? [...next].join(',') : null,
-            page: '1',
-        });
-    };
-
-    const handleResetFilters = () => {
-        updateQuery({
-            q: null,
-            filterId: null,
-            labels: null,
-            page: '1',
-        });
-    };
-
     const handlePageSizeChange = (value: string) => {
         updateQuery({ pageSize: value, page: '1' });
     };
@@ -634,253 +481,175 @@ export function CustomersTable({ customers, labels, filters }: CustomersTablePro
 
     return (
         <>
-            <Card className="rounded-2xl border-border/80">
-                <CardHeader className="flex flex-col gap-4 pb-5">
-                    <div className="flex flex-col gap-1">
-                        <CardTitle>Customers</CardTitle>
-                        <CardDescription>
-                            Search indexed customer data, combine saved segments with label selections, and manage CSV imports.
-                        </CardDescription>
-                    </div>
-
-                    <div className="flex flex-col gap-3">
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                            <form onSubmit={handleSearchSubmit} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:max-w-md">
-                                <div className="relative w-full">
-                                    <HugeiconsIcon
-                                        icon={Search01Icon}
-                                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                                    />
-                                    <Input
-                                        key={customers.search}
-                                        name="q"
-                                        defaultValue={customers.search}
-                                        placeholder="Search by name, email, phone, or mobile..."
-                                        className="rounded-xl pl-10"
-                                    />
-                                </div>
-                                <Button type="submit" variant="outline" size="icon" className="rounded-xl" aria-label="Apply customer search">
-                                    <HugeiconsIcon icon={FilterHorizontalIcon} />
-                                </Button>
-                            </form>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Select value={customers.filterId ?? 'all'} onValueChange={handleFilterChange}>
-                                    <SelectTrigger className="w-72 rounded-xl">
-                                        <SelectValue placeholder="All customers" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectGroup>
-                                            <SelectItem value="all">All customers</SelectItem>
-                                            {filters.map((filter) => (
-                                                <SelectItem key={filter.id} value={filter.id}>{filter.name}</SelectItem>
-                                            ))}
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button type="button" variant="outline" className="rounded-xl">
-                                            <HugeiconsIcon icon={FilterHorizontalIcon} data-icon="inline-start" />
-                                            Labels{selectedLabelNames.length ? ` (${selectedLabelNames.length})` : ''}
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-80">
-                                        <DropdownMenuLabel>Filter by labels</DropdownMenuLabel>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuGroup>
-                                            {labels.length > 0 ? labels.map((label) => (
-                                                <DropdownMenuCheckboxItem
-                                                    key={label.id}
-                                                    checked={customers.labelIds.includes(label.id)}
-                                                    onCheckedChange={(checked) => handleToggleLabel(label.id, checked === true)}
-                                                >
-                                                    <div className="flex flex-col text-left">
-                                                        <span>{label.name}</span>
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {label.customerCount} customers
-                                                        </span>
-                                                    </div>
-                                                </DropdownMenuCheckboxItem>
-                                            )) : (
-                                                <DropdownMenuItem disabled>No labels available</DropdownMenuItem>
-                                            )}
-                                        </DropdownMenuGroup>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+                <div className="flex shrink-0 flex-col gap-3">
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="flex flex-col gap-1">
+                            <h2 className="text-base font-semibold">Customer Data</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Review customer records here while filters and labels stay pinned on the left.
+                            </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button type="button" variant="outline" onClick={() => setCreateLabelOpen(true)} className="rounded-xl">
-                                <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
-                                Create label
-                            </Button>
-
-                            <Button type="button" onClick={() => setImportOpen(true)} className="rounded-xl">
+                            <Button type="button" variant="outline" className="rounded-xl" onClick={() => setImportOpen(true)}>
                                 <HugeiconsIcon icon={Csv01Icon} data-icon="inline-start" />
-                                Import CSV
+                                Import Customer CSV
                             </Button>
-
-                            {(customers.filterId || customers.labelIds.length > 0 || customers.search) ? (
-                                <Button type="button" variant="outline" onClick={handleResetFilters} className="rounded-xl">
-                                    Reset
-                                </Button>
-                            ) : null}
+                            <Button type="button" className="rounded-xl">
+                                <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+                                Add New Customer
+                            </Button>
                         </div>
                     </div>
 
-                    {(customers.filterName || selectedLabelNames.length > 0) ? (
-                        <div className="flex flex-wrap gap-2">
-                            {customers.filterName ? <Badge variant="secondary" className="rounded-full">{customers.filterName}</Badge> : null}
-                            {customers.filterSummary ? <Badge variant="outline" className="rounded-full">{customers.filterSummary}</Badge> : null}
-                            {selectedLabelNames.map((labelName) => (
-                                <Badge key={labelName} variant="outline" className="rounded-full">Label: {labelName}</Badge>
-                            ))}
-                        </div>
-                    ) : null}
-                </CardHeader>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {customers.filterNames.map((filterName) => (
+                            <Badge key={filterName} variant="secondary" className="rounded-full">Filter: {filterName}</Badge>
+                        ))}
+                        {customers.filterSummaries.map((summary) => (
+                            <Badge key={summary} variant="outline" className="rounded-full">{summary}</Badge>
+                        ))}
+                        {selectedLabelNames.map((labelName) => (
+                            <Badge key={labelName} variant="outline" className="rounded-full">Label: {labelName}</Badge>
+                        ))}
+                    </div>
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border/80">
+                    <Table className="min-w-275">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>UID</TableHead>
+                                <TableHead>Customer</TableHead>
+                                <TableHead>Contact</TableHead>
+                                <TableHead>Labels</TableHead>
+                                <TableHead>Opt-ins</TableHead>
+                                <TableHead>Source</TableHead>
+                                <TableHead>Updated</TableHead>
+                                <TableHead className="w-14" />
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {customers.items.length > 0 ? customers.items.map((customer) => {
+                                const optIns = formatOptInSummary(customer);
 
-                <CardContent className="flex flex-col gap-4">
-                    <div className="overflow-x-auto rounded-xl border border-border/80">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>UID</TableHead>
-                                    <TableHead>Customer</TableHead>
-                                    <TableHead>Contact</TableHead>
-                                    <TableHead>Labels</TableHead>
-                                    <TableHead>Opt-ins</TableHead>
-                                    <TableHead>Source</TableHead>
-                                    <TableHead>Updated</TableHead>
-                                    <TableHead className="w-14" />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {customers.items.length > 0 ? customers.items.map((customer) => {
-                                    const optIns = formatOptInSummary(customer);
-
-                                    return (
-                                        <TableRow key={customer.id}>
-                                            <TableCell className="font-medium">{customer.uid}</TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-col gap-1">
-                                                    <span className="font-medium">{buildCustomerDisplayName(customer)}</span>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {customer.firstName || customer.lastName
-                                                            ? [customer.firstName, customer.lastName].filter(Boolean).join(' ')
-                                                            : 'Name sourced from full name'}
-                                                    </span>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-col gap-1 text-sm">
-                                                    <span>{customer.email || 'No email'}</span>
-                                                    <span className="text-muted-foreground">
-                                                        {customer.mobile || customer.whatsapp || 'No phone details'}
-                                                    </span>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {customer.labels.length > 0 ? customer.labels.map((label) => (
-                                                        <Badge key={label.id} variant="outline">{label.name}</Badge>
-                                                    )) : (
-                                                        <span className="text-sm text-muted-foreground">No labels</span>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {optIns.length > 0 ? optIns.map((item) => (
-                                                        <Badge key={item} variant="secondary">{item}</Badge>
-                                                    )) : (
-                                                        <span className="text-sm text-muted-foreground">No opt-ins</span>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>{customer.source || 'Manual'}</TableCell>
-                                            <TableCell>{dateFormatter.format(new Date(customer.updatedAt))}</TableCell>
-                                            <TableCell>
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon" aria-label="Customer actions">
-                                                            <HugeiconsIcon icon={MoreVerticalIcon} />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuItem onSelect={() => setLabelDialogCustomer(customer)}>
-                                                            Manage labels
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            </TableCell>
-                                        </TableRow>
-                                    );
-                                }) : (
-                                    <TableRow>
-                                        <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
-                                            No customers match the current search, saved filter, and label selection.
+                                return (
+                                    <TableRow key={customer.id}>
+                                        <TableCell className="font-medium">{customer.uid}</TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-col gap-1">
+                                                <span className="font-medium">{buildCustomerDisplayName(customer)}</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {customer.firstName || customer.lastName
+                                                        ? [customer.firstName, customer.lastName].filter(Boolean).join(' ')
+                                                        : 'Name sourced from full name'}
+                                                </span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-col gap-1 text-sm">
+                                                <span>{customer.email || 'No email'}</span>
+                                                <span className="text-muted-foreground">
+                                                    {customer.mobile || customer.whatsapp || 'No phone details'}
+                                                </span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {customer.labels.length > 0 ? customer.labels.map((label) => (
+                                                    <Badge key={label.id} variant="outline">{label.name}</Badge>
+                                                )) : (
+                                                    <span className="text-sm text-muted-foreground">No labels</span>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {optIns.length > 0 ? optIns.map((item) => (
+                                                    <Badge key={item} variant="secondary">{item}</Badge>
+                                                )) : (
+                                                    <span className="text-sm text-muted-foreground">No opt-ins</span>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>{customer.source || 'Manual'}</TableCell>
+                                        <TableCell>{dateFormatter.format(new Date(customer.updatedAt))}</TableCell>
+                                        <TableCell>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="ghost" size="icon" aria-label="Customer actions">
+                                                        <HugeiconsIcon icon={MoreVerticalIcon} />
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuItem onSelect={() => setLabelDialogCustomer(customer)}>
+                                                        Manage labels
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
                                         </TableCell>
                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
+                                );
+                            }) : (
+                                <TableRow>
+                                    <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
+                                        No customers match the current search, saved filter, and label selection.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </TableBody>
+                    </Table>
+                </div>
+
+                <div className="flex shrink-0 flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-sm text-muted-foreground">
+                        Showing {showingFrom} to {showingTo} of {customers.totalCount} customers
                     </div>
 
-                    <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="text-sm text-muted-foreground">
-                            Showing {showingFrom} to {showingTo} of {customers.totalCount} customers
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Rows</span>
+                            <Select value={String(customers.pageSize)} onValueChange={handlePageSizeChange}>
+                                <SelectTrigger className="w-20">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        {PAGE_SIZE_OPTIONS.map((value) => (
+                                            <SelectItem key={value} value={value}>{value}</SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
                         </div>
 
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground">Rows</span>
-                                <Select value={String(customers.pageSize)} onValueChange={handlePageSizeChange}>
-                                    <SelectTrigger className="w-20">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectGroup>
-                                            {PAGE_SIZE_OPTIONS.map((value) => (
-                                                <SelectItem key={value} value={value}>{value}</SelectItem>
-                                            ))}
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={customers.page <= 1}
-                                    onClick={() => handlePageChange(customers.page - 1)}
-                                >
-                                    Previous
-                                </Button>
-                                <span className="min-w-24 text-center text-sm text-muted-foreground">
-                                    Page {customers.page} of {customers.totalPages}
-                                </span>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={customers.page >= customers.totalPages}
-                                    onClick={() => handlePageChange(customers.page + 1)}
-                                >
-                                    Next
-                                </Button>
-                            </div>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={customers.page <= 1}
+                                onClick={() => handlePageChange(customers.page - 1)}
+                            >
+                                Previous
+                            </Button>
+                            <span className="min-w-24 text-center text-sm text-muted-foreground">
+                                Page {customers.page} of {customers.totalPages}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={customers.page >= customers.totalPages}
+                                onClick={() => handlePageChange(customers.page + 1)}
+                            >
+                                Next
+                            </Button>
                         </div>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
 
-            <CreateLabelDialog open={createLabelOpen} onOpenChange={setCreateLabelOpen} />
-            <CustomerImportDialog open={importOpen} onOpenChange={setImportOpen} />
             <ManageCustomerLabelsDialog
                 key={labelDialogCustomer?.id ?? 'customer-labels'}
                 open={Boolean(labelDialogCustomer)}
@@ -892,6 +661,7 @@ export function CustomersTable({ customers, labels, filters }: CustomersTablePro
                 customer={labelDialogCustomer}
                 labels={labels}
             />
+            <CustomerImportDialog open={importOpen} onOpenChange={setImportOpen} />
         </>
     );
 }

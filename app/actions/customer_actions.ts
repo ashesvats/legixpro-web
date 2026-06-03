@@ -2,18 +2,21 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import type { Prisma } from '@/lib/generated/prisma/client';
+import { Prisma } from '@/lib/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAccessPolicy } from '@/lib/auth';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
 import {
-    customerFilterDefinitionSchema,
     summarizeCustomerFilterDefinition,
-    type CustomerFilterDateCondition,
     type CustomerFilterDefinition,
-    type CustomerFilterGroup,
-    type CustomerFilterNode,
 } from '@/components/customers/customer-filters';
+import {
+    buildCustomerFilterWhere,
+    buildLegacyLabelWhere,
+    collectCustomerFilterLabelIds,
+    mergeCustomerWhere,
+    parseCustomerFilterDefinitionInput,
+} from '@/lib/customers/customer-filter-query';
 
 export type ActionResponse<T = void> =
     | { success: true; data: T }
@@ -53,9 +56,9 @@ export type CustomerListResult = {
     totalPages: number;
     search: string;
     labelIds: string[];
-    filterId: string | null;
-    filterName: string | null;
-    filterSummary: string | null;
+    filterIds: string[];
+    filterNames: string[];
+    filterSummaries: string[];
 };
 
 export type CustomerFilterListItem = {
@@ -64,6 +67,7 @@ export type CustomerFilterListItem = {
     description: string | null;
     definition: CustomerFilterDefinition;
     summary: string;
+    customerCount: number;
     createdAt: Date;
     updatedAt: Date;
     createdByName: string | null;
@@ -84,10 +88,17 @@ const customerListSchema = z.object({
     pageSize: z.coerce.number().int().min(5).max(100).default(10),
     search: z.string().trim().max(200).optional(),
     labelIds: z.array(z.string().cuid()).max(25).default([]),
-    filterId: z.string().cuid().optional(),
+    filterIds: z.array(z.string().cuid()).max(25).default([]),
 });
 
 const createCustomerFilterSchema = z.object({
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(240).optional(),
+    definition: z.unknown(),
+});
+
+const updateCustomerFilterSchema = z.object({
+    filterId: z.string().cuid(),
     name: z.string().trim().min(1).max(120),
     description: z.string().trim().max(240).optional(),
     definition: z.unknown(),
@@ -253,6 +264,16 @@ function parseLabels(value: unknown): string[] {
     return [];
 }
 
+function toCustomerMetadataInput(
+    metadata: Record<string, unknown> | null,
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput {
+    if (metadata === null) {
+        return Prisma.JsonNull;
+    }
+
+    return metadata as Prisma.InputJsonValue;
+}
+
 function normalizeSearchMatch(search: string): string | null {
     const tokens = search
         .trim()
@@ -278,218 +299,8 @@ function toDisplayUserName(user: { firstName: string | null; lastName: string | 
     return fullName || user.email;
 }
 
-function parseCustomerFilterDefinitionInput(
-    input: unknown,
-): { ok: true; value: CustomerFilterDefinition } | { ok: false; error: string } {
-    let normalizedInput = input;
-
-    if (typeof input === 'string') {
-        try {
-            normalizedInput = JSON.parse(input) as unknown;
-        } catch {
-            return { ok: false, error: 'Filter definition must be valid JSON.' };
-        }
-    }
-
-    const parsed = customerFilterDefinitionSchema.safeParse(normalizedInput);
-    if (!parsed.success) {
-        return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid customer filter definition.' };
-    }
-
-    const dateError = validateCustomerFilterDates(parsed.data.root);
-    if (dateError) {
-        return { ok: false, error: dateError };
-    }
-
-    return { ok: true, value: parsed.data };
-}
-
-function parseFilterDateValue(value: string, boundary: 'start' | 'end'): Date | null {
-    const normalized = value.trim();
-    if (!normalized) {
-        return null;
-    }
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
-        return new Date(`${normalized}T${boundary === 'start' ? '00:00:00.000' : '23:59:59.999'}Z`);
-    }
-
-    const parsed = new Date(normalized);
-    if (Number.isNaN(parsed.getTime())) {
-        return null;
-    }
-
-    return parsed;
-}
-
-function validateCustomerFilterDates(node: CustomerFilterNode): string | null {
-    if (node.type === 'group') {
-        for (const condition of node.conditions) {
-            const error = validateCustomerFilterDates(condition);
-            if (error) {
-                return error;
-            }
-        }
-
-        return null;
-    }
-
-    if (node.type !== 'date') {
-        return null;
-    }
-
-    if (node.operator === 'between') {
-        const from = parseFilterDateValue(node.value.from, 'start');
-        const to = parseFilterDateValue(node.value.to, 'end');
-
-        if (!from || !to) {
-            return `Invalid date range for ${node.field}.`;
-        }
-
-        if (from > to) {
-            return `${node.field} between range must have from <= to.`;
-        }
-
-        return null;
-    }
-
-    const parsed = parseFilterDateValue(node.value, node.operator === 'onOrAfter' ? 'start' : 'end');
-    return parsed ? null : `Invalid date value for ${node.field}.`;
-}
-
-function buildDateConditionWhere(condition: CustomerFilterDateCondition): Prisma.CustomerWhereInput | undefined {
-    if (condition.operator === 'between') {
-        const from = parseFilterDateValue(condition.value.from, 'start');
-        const to = parseFilterDateValue(condition.value.to, 'end');
-
-        if (!from || !to) {
-            return undefined;
-        }
-
-        return {
-            [condition.field]: {
-                gte: from,
-                lte: to,
-            },
-        } satisfies Prisma.CustomerWhereInput;
-    }
-
-    const parsed = parseFilterDateValue(condition.value, condition.operator === 'onOrAfter' ? 'start' : 'end');
-    if (!parsed) {
-        return undefined;
-    }
-
-    return {
-        [condition.field]: condition.operator === 'onOrAfter' ? { gte: parsed } : { lte: parsed },
-    } satisfies Prisma.CustomerWhereInput;
-}
-
-function buildCustomerFilterNodeWhere(node: CustomerFilterNode): Prisma.CustomerWhereInput | undefined {
-    if (node.type === 'group') {
-        return buildCustomerFilterGroupWhere(node);
-    }
-
-    if (node.type === 'boolean') {
-        return {
-            [node.field]: node.value,
-        } satisfies Prisma.CustomerWhereInput;
-    }
-
-    if (node.type === 'labels') {
-        if (node.operator === 'hasAnyOf') {
-            return {
-                labels: {
-                    some: {
-                        labelId: {
-                            in: node.labelIds,
-                        },
-                    },
-                },
-            } satisfies Prisma.CustomerWhereInput;
-        }
-
-        if (node.operator === 'hasNoneOf') {
-            return {
-                labels: {
-                    none: {
-                        labelId: {
-                            in: node.labelIds,
-                        },
-                    },
-                },
-            } satisfies Prisma.CustomerWhereInput;
-        }
-
-        return {
-            AND: node.labelIds.map((labelId) => ({
-                labels: {
-                    some: {
-                        labelId,
-                    },
-                },
-            })),
-        } satisfies Prisma.CustomerWhereInput;
-    }
-
-    return buildDateConditionWhere(node);
-}
-
-function buildCustomerFilterGroupWhere(group: CustomerFilterGroup): Prisma.CustomerWhereInput | undefined {
-    const conditions = group.conditions
-        .map((condition) => buildCustomerFilterNodeWhere(condition))
-        .filter((condition): condition is Prisma.CustomerWhereInput => Boolean(condition));
-
-    if (conditions.length === 0) {
-        return undefined;
-    }
-
-    if (conditions.length === 1) {
-        return conditions[0];
-    }
-
-    return group.operator === 'and'
-        ? { AND: conditions }
-        : { OR: conditions };
-}
-
-function buildCustomerFilterWhere(definition: CustomerFilterDefinition): Prisma.CustomerWhereInput | undefined {
-    return buildCustomerFilterGroupWhere(definition.root);
-}
-
-function buildLegacyLabelWhere(labelIds: string[]): Prisma.CustomerWhereInput | undefined {
-    if (labelIds.length === 0) {
-        return undefined;
-    }
-
-    return {
-        labels: {
-            some: {
-                labelId: {
-                    in: labelIds,
-                },
-            },
-        },
-    } satisfies Prisma.CustomerWhereInput;
-}
-
-function mergeCustomerWhere(
-    ...clauses: Array<Prisma.CustomerWhereInput | undefined>
-): Prisma.CustomerWhereInput | undefined {
-    const filteredClauses = clauses.filter((clause): clause is Prisma.CustomerWhereInput => Boolean(clause));
-
-    if (filteredClauses.length === 0) {
-        return undefined;
-    }
-
-    if (filteredClauses.length === 1) {
-        return filteredClauses[0];
-    }
-
-    return { AND: filteredClauses };
-}
-
 function mapCustomerListItem(
-    customer: CustomerListItem & {
+    customer: Omit<CustomerListItem, 'labels'> & {
         labels: Array<{ label: { id: string; name: string; description: string | null } }>;
     },
 ): CustomerListItem {
@@ -499,15 +310,19 @@ function mapCustomerListItem(
     };
 }
 
-async function resolveSavedCustomerFilter(
-    filterId: string | undefined,
-): Promise<{ id: string; name: string; definition: CustomerFilterDefinition; summary: string } | null> {
-    if (!filterId) {
-        return null;
+async function resolveSavedCustomerFilters(
+    filterIds: string[],
+): Promise<Array<{ id: string; name: string; definition: CustomerFilterDefinition; summary: string }>> {
+    if (filterIds.length === 0) {
+        return [];
     }
 
-    const filter = await prisma.customerFilter.findUnique({
-        where: { id: filterId },
+    const filters = await prisma.customerFilter.findMany({
+        where: {
+            id: {
+                in: filterIds,
+            },
+        },
         select: {
             id: true,
             name: true,
@@ -515,21 +330,29 @@ async function resolveSavedCustomerFilter(
         },
     });
 
-    if (!filter) {
-        return null;
+    const parsedFilters = filters.flatMap((filter) => {
+        const parsedDefinition = parseCustomerFilterDefinitionInput(filter.definition);
+        if (!parsedDefinition.ok) {
+            return [];
+        }
+
+        return [{
+            id: filter.id,
+            name: filter.name,
+            definition: parsedDefinition.value,
+        }];
+    });
+
+    if (parsedFilters.length === 0) {
+        return [];
     }
 
-    const parsedDefinition = parseCustomerFilterDefinitionInput(filter.definition);
-    if (!parsedDefinition.ok) {
-        return null;
-    }
-
-    const labelIds = collectFilterLabelIds(parsedDefinition.value.root);
-    const labels = labelIds.length > 0
+    const allLabelIds = [...new Set(parsedFilters.flatMap((filter) => collectCustomerFilterLabelIds(filter.definition.root)))];
+    const labels = allLabelIds.length > 0
         ? await prisma.label.findMany({
               where: {
                   id: {
-                      in: labelIds,
+                      in: allLabelIds,
                   },
               },
               select: {
@@ -540,25 +363,21 @@ async function resolveSavedCustomerFilter(
         : [];
 
     const labelNameById = new Map(labels.map((label) => [label.id, label.name]));
+    const parsedFilterById = new Map(parsedFilters.map((filter) => [filter.id, filter]));
 
-    return {
-        id: filter.id,
-        name: filter.name,
-        definition: parsedDefinition.value,
-        summary: summarizeCustomerFilterDefinition(parsedDefinition.value, (labelId) => labelNameById.get(labelId) ?? null),
-    };
-}
+    return filterIds.flatMap((filterId) => {
+        const filter = parsedFilterById.get(filterId);
+        if (!filter) {
+            return [];
+        }
 
-function collectFilterLabelIds(node: CustomerFilterNode): string[] {
-    if (node.type === 'group') {
-        return [...new Set(node.conditions.flatMap((condition) => collectFilterLabelIds(condition)))];
-    }
-
-    if (node.type !== 'labels') {
-        return [];
-    }
-
-    return node.labelIds;
+        return [{
+            id: filter.id,
+            name: filter.name,
+            definition: filter.definition,
+            summary: summarizeCustomerFilterDefinition(filter.definition, (labelId) => labelNameById.get(labelId) ?? null),
+        }];
+    });
 }
 
 async function loadSearchMatchedCustomerIds(match: string): Promise<string[]> {
@@ -643,8 +462,8 @@ export async function listCustomers(input: unknown): Promise<CustomerListResult>
     const parsed = customerListSchema.parse(input ?? {});
     const search = parsed.search?.trim() ?? '';
     const match = normalizeSearchMatch(search);
-    const savedFilter = await resolveSavedCustomerFilter(parsed.filterId);
-    const filterWhere = savedFilter ? buildCustomerFilterWhere(savedFilter.definition) : undefined;
+    const savedFilters = await resolveSavedCustomerFilters(parsed.filterIds);
+    const filterWhere = mergeCustomerWhere(...savedFilters.map((savedFilter) => buildCustomerFilterWhere(savedFilter.definition)));
     const legacyLabelWhere = buildLegacyLabelWhere(parsed.labelIds);
     const combinedWhere = mergeCustomerWhere(filterWhere, legacyLabelWhere);
 
@@ -675,9 +494,9 @@ export async function listCustomers(input: unknown): Promise<CustomerListResult>
             totalPages,
             search,
             labelIds: parsed.labelIds,
-            filterId: savedFilter?.id ?? null,
-            filterName: savedFilter?.name ?? null,
-            filterSummary: savedFilter?.summary ?? null,
+            filterIds: savedFilters.map((savedFilter) => savedFilter.id),
+            filterNames: savedFilters.map((savedFilter) => savedFilter.name),
+            filterSummaries: savedFilters.map((savedFilter) => savedFilter.summary),
         };
     }
 
@@ -703,9 +522,9 @@ export async function listCustomers(input: unknown): Promise<CustomerListResult>
             totalPages,
             search,
             labelIds: parsed.labelIds,
-            filterId: savedFilter?.id ?? null,
-            filterName: savedFilter?.name ?? null,
-            filterSummary: savedFilter?.summary ?? null,
+            filterIds: savedFilters.map((savedFilter) => savedFilter.id),
+            filterNames: savedFilters.map((savedFilter) => savedFilter.name),
+            filterSummaries: savedFilters.map((savedFilter) => savedFilter.summary),
         };
     }
 
@@ -740,9 +559,9 @@ export async function listCustomers(input: unknown): Promise<CustomerListResult>
         totalPages,
         search,
         labelIds: parsed.labelIds,
-        filterId: savedFilter?.id ?? null,
-        filterName: savedFilter?.name ?? null,
-        filterSummary: savedFilter?.summary ?? null,
+        filterIds: savedFilters.map((savedFilter) => savedFilter.id),
+        filterNames: savedFilters.map((savedFilter) => savedFilter.name),
+        filterSummaries: savedFilters.map((savedFilter) => savedFilter.summary),
     };
 }
 
@@ -785,7 +604,7 @@ export async function listCustomerFilters(): Promise<CustomerFilterListItem[]> {
 
     const labelNameById = new Map(labels.map((label) => [label.id, label.name]));
 
-    return filters.flatMap((filter) => {
+    const validFilters = filters.flatMap((filter) => {
         const definition = parseCustomerFilterDefinitionInput(filter.definition);
         if (!definition.ok) {
             return [];
@@ -797,12 +616,26 @@ export async function listCustomerFilters(): Promise<CustomerFilterListItem[]> {
             description: filter.description,
             definition: definition.value,
             summary: summarizeCustomerFilterDefinition(definition.value, (labelId) => labelNameById.get(labelId) ?? null),
+            customerCount: 0,
             createdAt: filter.createdAt,
             updatedAt: filter.updatedAt,
             createdByName: toDisplayUserName(filter.createdByUser),
             updatedByName: toDisplayUserName(filter.updatedByUser),
         } satisfies CustomerFilterListItem];
     });
+
+    const filtersWithCounts = await Promise.all(
+        validFilters.map(async (filter) => {
+            const where = buildCustomerFilterWhere(filter.definition);
+            const customerCount = await prisma.customer.count({ where });
+            return {
+                ...filter,
+                customerCount,
+            } satisfies CustomerFilterListItem;
+        }),
+    );
+
+    return filtersWithCounts;
 }
 
 export async function createCustomerFilter(input: unknown): Promise<ActionResponse<{ id: string }>> {
@@ -833,9 +666,60 @@ export async function createCustomerFilter(input: unknown): Promise<ActionRespon
         });
 
         revalidatePath('/customers');
+        revalidatePath('/customers/filters');
         return { success: true, data: filter };
     } catch {
         return { success: false, error: 'Failed to create customer filter.' };
+    }
+}
+
+export async function updateCustomerFilter(input: unknown): Promise<ActionResponse<{ id: string }>> {
+    const session = await requireAccessPolicy(ACCESS_POLICIES.actions.customersWrite);
+
+    const parsed = updateCustomerFilterSchema.safeParse(input);
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid input.' };
+    }
+
+    const definition = parseCustomerFilterDefinitionInput(parsed.data.definition);
+    if (!definition.ok) {
+        return { success: false, error: definition.error };
+    }
+
+    try {
+        const existingFilter = await prisma.customerFilter.findUnique({
+            where: {
+                id: parsed.data.filterId,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!existingFilter) {
+            return { success: false, error: 'Customer filter not found.' };
+        }
+
+        const filter = await prisma.customerFilter.update({
+            where: {
+                id: parsed.data.filterId,
+            },
+            data: {
+                name: parsed.data.name.trim(),
+                description: parsed.data.description?.trim() || null,
+                definition: definition.value,
+                updatedByUserId: session.user.id,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        revalidatePath('/customers');
+        revalidatePath('/customers/filters');
+        return { success: true, data: filter };
+    } catch {
+        return { success: false, error: 'Failed to update customer filter.' };
     }
 }
 
@@ -1021,7 +905,7 @@ export async function importCustomersCsv(input: unknown): Promise<ActionResponse
                             mobileOpted: row.mobileOpted,
                             emailOpted: row.emailOpted,
                             deliveryOpted: row.deliveryOpted,
-                            metadata: row.metadata,
+                            metadata: toCustomerMetadataInput(row.metadata),
                             source: row.source,
                             updatedByUserId: session.user.id,
                         },
@@ -1051,7 +935,7 @@ export async function importCustomersCsv(input: unknown): Promise<ActionResponse
                         mobileOpted: row.mobileOpted,
                         emailOpted: row.emailOpted,
                         deliveryOpted: row.deliveryOpted,
-                        metadata: row.metadata,
+                        metadata: toCustomerMetadataInput(row.metadata),
                         source: row.source,
                         createdByUserId: session.user.id,
                         updatedByUserId: session.user.id,

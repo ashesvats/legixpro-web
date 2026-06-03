@@ -19,6 +19,12 @@ import {
   CommandIcon,
   Settings01Icon,
   UserMultiple02Icon,
+  Database01Icon,
+  LayoutTable01Icon,
+  File01Icon,
+  FilterHorizontalIcon,
+  TransactionIcon,
+  Flowchart01Icon,
 } from "@hugeicons/core-free-icons"
 
 // This is sample data.
@@ -30,21 +36,21 @@ const data = {
   },
   teams: [
     {
-      name: "Acme Inc",
+      name: "Ledgix Pro",
       logo: (
         <HugeiconsIcon icon={LayoutBottomIcon} strokeWidth={2} />
       ),
       plan: "Enterprise",
     },
     {
-      name: "Acme Corp.",
+      name: "Ledgix Pro",
       logo: (
         <HugeiconsIcon icon={AudioWave01Icon} strokeWidth={2} />
       ),
       plan: "Startup",
     },
     {
-      name: "Evil Corp.",
+      name: "Go Futururm",
       logo: (
         <HugeiconsIcon icon={CommandIcon} strokeWidth={2} />
       ),
@@ -53,32 +59,81 @@ const data = {
   ],
   navMain: [
     {
-      title: "Operations Modules",
-      url: "/dashboard",
+      title: "Users",
+      url: "/users",
       icon: (
         <HugeiconsIcon icon={UserMultiple02Icon} strokeWidth={2} />
       ),
-      isActive: true,
+    },
+    {
+      title: "Customer Master",
+      icon: (
+        <HugeiconsIcon icon={Database01Icon} strokeWidth={2} />
+      ),
       items: [
-        {
-          title: "Users",
-          url: "/users",
-        },
         {
           title: "Customers",
           url: "/customers",
+          icon: (
+            <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />
+          ),
         },
         {
-          title: "Statement templates",
-          url: "/statement-template",
-        },
+          title: "Customer Filters",
+          url: "/customers/filters",
+          icon: (
+            <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />
+          ),
+        },]
+    },
+
+    {
+      title: "Statement Templates",
+      url: "/statement-template",
+      icon: (
+        <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />
+      ),
+    },
+    {
+      title: "Transaction Master",
+      icon: (
+        <HugeiconsIcon icon={TransactionIcon} strokeWidth={2} />
+      ),
+      items: [
         {
           title: "Transactions",
           url: "/transactions",
         },
         {
-          title: "Files",
-          url: "/files",
+          title: "Transaction Filters",
+          url: "/transactions/filters",
+        },
+      ],
+    },
+    {
+      title: "Files",
+      url: "/files",
+      icon: (
+        <HugeiconsIcon icon={File01Icon} strokeWidth={2} />
+      ),
+    },
+    {
+      title: "Workflows",
+      icon: (
+        <HugeiconsIcon icon={Flowchart01Icon} strokeWidth={2} />
+      ),
+      items: [
+        {
+          title: "Workflows",
+          url: "/workflows",
+        },
+        {
+          title: "Workflow Audiences",
+          url: "/workflows/audiences",
+        },
+        {
+          title: "Workflow Documents",
+          url: "/workflows/documents",
         },
       ],
     },

@@ -4,6 +4,7 @@ import { AppHeader } from '@/components/shared/AppHeader';
 import { Badge } from '@/components/ui/badge';
 import { FileExplorer } from '@/components/files/FileExplorer';
 import { getFileExplorerData } from '@/app/actions/file_actions';
+import { SiteHeader } from '@/components/shared/SiteHeader';
 
 export default async function FilesPage() {
     const session = await requireAccessPolicy(ACCESS_POLICIES.pages.files);
@@ -11,7 +12,9 @@ export default async function FilesPage() {
 
     return (
         <div className="min-h-screen bg-background">
-            <AppHeader session={session} />
+            <SiteHeader breadcrumbs={[
+                { label: 'Files & Storage', href: '/files' },
+            ]} />
             <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
                 <div className="flex flex-col gap-2">
                     <Badge variant="secondary" className="w-fit">Files</Badge>

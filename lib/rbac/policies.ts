@@ -10,6 +10,9 @@ export const ACCESS_POLICIES = {
     template: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
+    transactions: {
+      anyPermissions: ['transactions:view', 'transactions:create'],
+    },
     emailTemplates: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
@@ -24,6 +27,9 @@ export const ACCESS_POLICIES = {
     },
     customers: {
       anyPermissions: ['customers:view', 'customers:manage'],
+    },
+    workflows: {
+      anyPermissions: ['workflows:view', 'workflows:manage', 'workflows:approve'],
     },
   },
   actions: {
@@ -44,6 +50,12 @@ export const ACCESS_POLICIES = {
     },
     transferMoney: {
       allPermissions: ['transactions:create'],
+    },
+    transactionsRead: {
+      anyPermissions: ['transactions:view', 'transactions:create'],
+    },
+    transactionsWrite: {
+      anyPermissions: ['transactions:create'],
     },
     templatesRead: {
       anyPermissions: ['templates:view', 'templates:manage'],
@@ -77,6 +89,15 @@ export const ACCESS_POLICIES = {
     },
     filesPermissions: {
       anyPermissions: ['files:permissions', 'files:manage'],
+    },
+    workflowsRead: {
+      anyPermissions: ['workflows:view', 'workflows:manage', 'workflows:approve'],
+    },
+    workflowsWrite: {
+      anyPermissions: ['workflows:manage'],
+    },
+    workflowsApprove: {
+      anyPermissions: ['workflows:approve'],
     },
   },
 } as const satisfies {

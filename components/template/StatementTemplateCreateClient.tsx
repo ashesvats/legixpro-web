@@ -7,14 +7,10 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Database01Icon } from "@hugeicons/core-free-icons";
 import { createTemplate } from "@/app/actions/template_actions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DataSourceConfigurationPanel } from "@/components/data-source-configuration";
-
-type StatementTemplateCreateClientProps = {
-    initialDataSource: string;
-};
 
 function parseLabelsInput(raw: string): string[] {
     const labels = raw
@@ -25,7 +21,7 @@ function parseLabelsInput(raw: string): string[] {
     return [...new Set(labels)];
 }
 
-export function StatementTemplateCreateClient({ initialDataSource }: StatementTemplateCreateClientProps) {
+export function StatementTemplateCreateClient() {
     const router = useRouter();
     const [name, setName] = useState("");
     const [labelsInput, setLabelsInput] = useState("");
@@ -34,40 +30,35 @@ export function StatementTemplateCreateClient({ initialDataSource }: StatementTe
 
     const labels = useMemo(() => parseLabelsInput(labelsInput), [labelsInput]);
 
-    const createStatementTemplate = async (nextDataSource: string) => {
+    const onCreate = async () => {
         setError(null);
 
         if (!name.trim()) {
             const message = "Statement template name is required.";
             setError(message);
             toast.error("Template not created", { description: message });
-            return false;
+            return;
         }
 
         if (labels.length === 0) {
             const message = "Add at least one label before creating the statement template.";
             setError(message);
             toast.error("Template not created", { description: message });
-            return false;
+            return;
         }
 
         setIsCreating(true);
         try {
-            const response = await createTemplate({
-                name,
-                labels,
-                dataSource: nextDataSource,
-            });
+            const response = await createTemplate({ name, labels });
 
             if (!response.success) {
                 setError(response.error);
                 toast.error("Template not created", { description: response.error });
-                return false;
+                return;
             }
 
             toast.success("Statement template created");
             router.push(`/statement-template/${response.data.id}/edit?v=${response.data.version}`);
-            return true;
         } finally {
             setIsCreating(false);
         }
@@ -82,7 +73,9 @@ export function StatementTemplateCreateClient({ initialDataSource }: StatementTe
                 </div>
                 <h1 className="text-2xl font-semibold text-foreground">Create Statement Template</h1>
                 <p className="text-sm text-muted-foreground">
-                    Define the template metadata, validate its source files, and then create the draft.
+                    Statement templates bind directly to the Customer and Transaction fields configured in
+                    <code className="mx-1 rounded bg-muted px-1 py-0.5 text-xs">config/template-fields.ts</code>.
+                    Enter the template metadata and start authoring.
                 </p>
             </div>
 
@@ -123,15 +116,11 @@ export function StatementTemplateCreateClient({ initialDataSource }: StatementTe
                 </Alert>
             ) : null}
 
-            <DataSourceConfigurationPanel
-                dataSource={initialDataSource}
-                readOnly={false}
-                isSaving={isCreating}
-                primaryActionLabel="Create Statement Template"
-                savingActionLabel="Creating..."
-                successMessage="Statement template draft created."
-                onSaveConfiguration={createStatementTemplate}
-            />
+            <div className="flex justify-end">
+                <Button onClick={onCreate} disabled={isCreating}>
+                    {isCreating ? "Creating..." : "Create Statement Template"}
+                </Button>
+            </div>
         </div>
     );
 }
