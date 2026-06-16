@@ -22,7 +22,6 @@ import {
   Database01Icon,
   LayoutTable01Icon,
   File01Icon,
-  FilterHorizontalIcon,
   TransactionIcon,
   Flowchart01Icon,
 } from "@hugeicons/core-free-icons"
@@ -66,7 +65,7 @@ const data = {
       ),
     },
     {
-      title: "Customer Master",
+      title: "Master",
       icon: (
         <HugeiconsIcon icon={Database01Icon} strokeWidth={2} />
       ),
@@ -75,40 +74,24 @@ const data = {
           title: "Customers",
           url: "/customers",
           icon: (
-            <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />
+            <HugeiconsIcon icon={UserMultiple02Icon} strokeWidth={2} />
           ),
         },
         {
-          title: "Customer Filters",
-          url: "/customers/filters",
+          title: "Transactions",
+          url: "/transactions",
           icon: (
-            <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />
+            <HugeiconsIcon icon={TransactionIcon} strokeWidth={2} />
           ),
-        },]
+        },
+      ],
     },
-
     {
       title: "Statement Templates",
       url: "/statement-template",
       icon: (
         <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />
       ),
-    },
-    {
-      title: "Transaction Master",
-      icon: (
-        <HugeiconsIcon icon={TransactionIcon} strokeWidth={2} />
-      ),
-      items: [
-        {
-          title: "Transactions",
-          url: "/transactions",
-        },
-        {
-          title: "Transaction Filters",
-          url: "/transactions/filters",
-        },
-      ],
     },
     {
       title: "Files",
@@ -122,20 +105,8 @@ const data = {
       icon: (
         <HugeiconsIcon icon={Flowchart01Icon} strokeWidth={2} />
       ),
-      items: [
-        {
-          title: "Workflows",
-          url: "/workflows",
-        },
-        {
-          title: "Workflow Audiences",
-          url: "/workflows/audiences",
-        },
-        {
-          title: "Workflow Documents",
-          url: "/workflows/documents",
-        },
-      ],
+      url: "/workflows",
+
     },
     {
       title: "Communication Templates",

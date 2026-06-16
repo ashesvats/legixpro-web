@@ -1,7 +1,5 @@
 export type DslNodeType =
   | "Root"
-  | "Globals"
-  | "Var"
   | "Page"
   | "Header"
   | "Footer"
@@ -34,7 +32,6 @@ export type DiagnosticCode =
   | "VALIDATOR_UNKNOWN_TAG"
   | "VALIDATOR_MISSING_REQUIRED_ATTR"
   | "VALIDATOR_INVALID_CHILD"
-  | "VALIDATOR_DUPLICATE_GLOBAL"
   | "VALIDATOR_INVALID_PLACEHOLDER"
   | "VALIDATOR_UNRESOLVED_DATA_PATH"
   | "VALIDATOR_MISSING_PAGE"

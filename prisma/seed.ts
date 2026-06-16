@@ -4,6 +4,7 @@ import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/password";
 import type { CustomerFilterDefinition } from "../components/customers/customer-filters";
 import { seedData, type SeedUser } from "./seed_data";
+import { loadCustomerCsv, loadTransactionCsv } from "./seed_data/customers-csv";
 
 const connectionString = `${process.env.DATABASE_URL}`;
 const adapter = new PrismaBetterSqlite3({ url: connectionString });
@@ -199,6 +200,7 @@ function toJsonValue(value?: Record<string, unknown>): Prisma.InputJsonValue | u
 
 async function wipeDatabase(): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.transaction.deleteMany();
     await tx.customerLabel.deleteMany();
     await tx.customer.deleteMany();
     await tx.customerFilter.deleteMany();
@@ -515,6 +517,105 @@ async function seedUserActivityLogs(userIdByEmail: Record<string, string>): Prom
   }
 }
 
+async function seedCustomersFromCsv(
+  labelIdByName: Record<string, string>,
+  userIdByEmail: Record<string, string>,
+): Promise<Record<string, string>> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+
+  const customerRows = loadCustomerCsv();
+  const customerUidToId: Record<string, string> = {};
+
+  for (const row of customerRows) {
+    const customer = await prisma.customer.create({
+      data: {
+        uid: row.uid,
+        firstName: row.firstName || null,
+        lastName: row.lastName || null,
+        fullName: row.fullName,
+        mobile: row.mobile || null,
+        whatsapp: row.whatsapp || null,
+        email: row.email || null,
+        whatsappOpted: row.whatsappOpted,
+        mobileOpted: row.mobileOpted,
+        emailOpted: row.emailOpted,
+        deliveryOpted: row.deliveryOpted,
+        source: row.source || null,
+        metadata: row.metadata as Prisma.InputJsonValue,
+        createdByUserId: adminUserId ?? null,
+        updatedByUserId: adminUserId ?? null,
+        labels: {
+          create: row.labels
+            .map((labelName) => {
+              const labelId = labelIdByName[labelName];
+              if (!labelId) {
+                console.warn(`Skipping unknown label "${labelName}" for customer ${row.uid}`);
+                return null;
+              }
+              return { labelId };
+            })
+            .filter((v): v is { labelId: string } => v !== null),
+        },
+      },
+    });
+
+    customerUidToId[row.uid] = customer.id;
+  }
+
+  console.info(`Seeded ${customerRows.length} customers from CSV`);
+  return customerUidToId;
+}
+
+async function seedTransactionsFromCsv(
+  customerUidToId: Record<string, string>,
+): Promise<void> {
+  const transactionRows = loadTransactionCsv();
+  let skipped = 0;
+
+  // Batch insert transactions for performance
+  const createManyData: Prisma.TransactionCreateManyInput[] = [];
+
+  for (const row of transactionRows) {
+    // Verify the customer exists — skip if not found
+    if (!customerUidToId[row.customerUid]) {
+      skipped++;
+      continue;
+    }
+
+    createManyData.push({
+      customerUid: row.customerUid,
+      transactionDate: new Date(row.transactionDate),
+      description: row.description,
+      referenceNumber: row.reference || null,
+      metadata: {
+        transactionId: row.transactionId,
+        accountNumber: row.accountNumber,
+        transactionType: row.transactionType,
+        deposit: row.deposit,
+        withdrawal: row.withdrawal,
+        balance: row.balance,
+        channel: row.channel,
+      } as Prisma.InputJsonValue,
+    });
+  }
+
+  // SQLite has a max host parameter limit; insert in batches of 500
+  const BATCH_SIZE = 500;
+  for (let i = 0; i < createManyData.length; i += BATCH_SIZE) {
+    const batch = createManyData.slice(i, i + BATCH_SIZE);
+    await prisma.transaction.createMany({ data: batch });
+  }
+
+  console.info(
+    `Seeded ${createManyData.length} transactions from CSV` +
+      (skipped > 0 ? ` (${skipped} skipped — customer not found)` : ""),
+  );
+}
+
 async function main(): Promise<void> {
   await wipeDatabase();
   const permissionIdByName = await seedPermissions();
@@ -522,6 +623,8 @@ async function main(): Promise<void> {
   const userIdByEmail = await seedUsers(roleIdByName);
   const labelIdByName = await seedCustomerLabels();
   await seedCustomerFilters(labelIdByName, userIdByEmail);
+  const customerUidToId = await seedCustomersFromCsv(labelIdByName, userIdByEmail);
+  await seedTransactionsFromCsv(customerUidToId);
   await seedFileCatalog(roleIdByName, userIdByEmail);
   await seedNotifications(userIdByEmail);
   await seedUserActivityLogs(userIdByEmail);

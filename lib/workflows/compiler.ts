@@ -1,11 +1,16 @@
+import { z } from 'zod';
 import { normalizeEmailTemplateTemplateVariables } from '@/lib/email-templates/variables';
 import { normalizeSmsTemplateVariables } from '@/lib/sms-templates/variables';
-import { workflowDraftGraphSchema } from '@/components/workflows/workflow.schema';
+import {
+  workflowDraftDefinitionSchema,
+  workflowDraftGraphSchema,
+} from '@/components/workflows/workflow.schema';
 import type {
   WorkflowAudienceSnapshot,
   WorkflowChannelTemplateSnapshot,
   WorkflowCompileResult,
   WorkflowDocumentSnapshot,
+  WorkflowDraftDefinitionV1,
   WorkflowDraftGraphV1,
   WorkflowNode,
   WorkflowOutputKey,
@@ -13,29 +18,18 @@ import type {
   WorkflowTriggerTypeValue,
 } from '@/components/workflows/workflow.types';
 
-export type WorkflowAudienceResource = {
+export type WorkflowFilterResource = {
   id: string;
   name: string;
-  customerFilterId: string;
-  customerFilterDefinition: unknown;
-  transactionFilterId: string | null;
-  transactionFilterDefinition: unknown | null;
+  definition: unknown;
 };
 
-export type WorkflowDocumentResource = {
+export type WorkflowStatementTemplateResource = {
   id: string;
   name: string;
-  outputFormat: 'PDF';
-  filenamePattern: string;
-  linkTtlDays: number;
-  storageFolderNodeId: string | null;
-  statementTemplate: {
-    id: string;
-    name: string;
-    version: number;
-    status: string;
-    source: string;
-  };
+  version: number;
+  status: string;
+  source: string;
 };
 
 export type WorkflowChannelTemplateResource = {
@@ -49,9 +43,10 @@ export type WorkflowChannelTemplateResource = {
   body?: string;
 };
 
-type WorkflowCompilerResources = {
-  audiences: Map<string, WorkflowAudienceResource>;
-  documents: Map<string, WorkflowDocumentResource>;
+export type WorkflowCompilerResources = {
+  customerFilters: Map<string, WorkflowFilterResource>;
+  transactionFilters: Map<string, WorkflowFilterResource>;
+  statementTemplates: Map<string, WorkflowStatementTemplateResource>;
   emailTemplates: Map<string, WorkflowChannelTemplateResource>;
   smsTemplates: Map<string, WorkflowChannelTemplateResource>;
 };
@@ -65,13 +60,196 @@ const DOCUMENT_OUTPUTS = new Set<WorkflowOutputKey>([
   'statement.url',
 ]);
 
-function parseDraftGraph(input: unknown): WorkflowDraftGraphV1 {
+const cuidSchema = z.string().cuid();
+
+export function parseWorkflowDraftDefinition(input: unknown): WorkflowDraftDefinitionV1 {
+  const parsed = workflowDraftDefinitionSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? 'Invalid workflow definition.');
+  }
+
+  return parsed.data;
+}
+
+export function parseWorkflowDraftGraph(input: unknown): WorkflowDraftGraphV1 {
   const parsed = workflowDraftGraphSchema.safeParse(input);
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? 'Invalid workflow graph.');
   }
 
   return parsed.data;
+}
+
+export function buildDefaultWorkflowDraftDefinition(input: {
+  name: string;
+  description?: string | null;
+}): WorkflowDraftDefinitionV1 {
+  return {
+    version: 1,
+    name: input.name,
+    description: input.description?.trim() ?? '',
+    trigger: {
+      type: 'manual',
+    },
+    targeting: {
+      customerFilterId: '',
+      transactionFilterId: '',
+    },
+    statement: null,
+    messages: [],
+  };
+}
+
+export function buildDefaultWorkflowDraftGraph(): WorkflowDraftGraphV1 {
+  return {
+    version: 1,
+    nodes: [
+      {
+        id: 'trigger_manual',
+        type: 'trigger.manual',
+        config: {},
+      },
+    ],
+    edges: [],
+  };
+}
+
+function ensureCuid(value: string, label: string) {
+  if (!cuidSchema.safeParse(value).success) {
+    throw new Error(`${label} is required.`);
+  }
+}
+
+export function workflowDefinitionToGraph(definitionInput: WorkflowDraftDefinitionV1): WorkflowDraftGraphV1 {
+  const definition = parseWorkflowDraftDefinition(definitionInput);
+  ensureCuid(definition.targeting.customerFilterId, 'Customer filter');
+
+  if (definition.statement) {
+    ensureCuid(definition.statement.templateId, 'Statement template');
+  }
+
+  const nodes: WorkflowDraftGraphV1['nodes'] = [
+    definition.trigger.type === 'schedule'
+      ? {
+          id: 'trigger_schedule',
+          type: 'trigger.schedule',
+          config: definition.trigger.schedule,
+        }
+      : {
+          id: 'trigger_manual',
+          type: 'trigger.manual',
+          config: {},
+        },
+    {
+      id: 'audience',
+      type: 'audience.load',
+      config: {
+        customerFilterId: definition.targeting.customerFilterId,
+        transactionFilterId: definition.targeting.transactionFilterId || null,
+      },
+    },
+  ];
+
+  if (definition.statement) {
+    nodes.push({
+      id: 'document',
+      type: 'document.generate_statement',
+      config: {
+        statementTemplateId: definition.statement.templateId,
+        outputFormat: definition.statement.output.format,
+        filenamePattern: definition.statement.output.filenamePattern,
+        storageFolderNodeId: definition.statement.output.storageFolderNodeId || null,
+        linkTtlDays: definition.statement.output.linkTtlDays,
+      },
+    });
+  }
+
+  for (const message of definition.messages) {
+    if (message.type === 'email') {
+      ensureCuid(message.templateId, 'Email template');
+      nodes.push({
+        id: message.id,
+        type: 'communication.send_email',
+        config: {
+          emailTemplateId: message.templateId,
+          templateMappings: message.templateMappings,
+        },
+      });
+      continue;
+    }
+
+    ensureCuid(message.templateId, 'SMS template');
+    nodes.push({
+      id: message.id,
+      type: 'communication.send_sms',
+      config: {
+        smsTemplateId: message.templateId,
+        templateMappings: message.templateMappings,
+      },
+    });
+  }
+
+  const edges: WorkflowDraftGraphV1['edges'] = [];
+  for (let index = 0; index < nodes.length - 1; index += 1) {
+    edges.push({
+      from: nodes[index].id,
+      to: nodes[index + 1].id,
+    });
+  }
+
+  return {
+    version: 1,
+    nodes,
+    edges,
+  };
+}
+
+export function workflowGraphToDefinition(graphInput: WorkflowDraftGraphV1, workflow?: {
+  name?: string | null;
+  description?: string | null;
+}): WorkflowDraftDefinitionV1 {
+  const graph = parseWorkflowDraftGraph(graphInput);
+  const triggerNode = graph.nodes.find((node) => node.type === 'trigger.manual' || node.type === 'trigger.schedule');
+  const audienceNode = graph.nodes.find((node) => node.type === 'audience.load');
+  const documentNode = graph.nodes.find((node) => node.type === 'document.generate_statement');
+  const messages = graph.nodes
+    .filter((node) => node.type === 'communication.send_email' || node.type === 'communication.send_sms')
+    .map((node) => ({
+      id: node.id,
+      type: node.type === 'communication.send_email' ? 'email' : 'sms',
+      templateId: node.type === 'communication.send_email' ? node.config.emailTemplateId : node.config.smsTemplateId,
+      templateMappings: node.config.templateMappings,
+    })) satisfies WorkflowDraftDefinitionV1['messages'];
+
+  return {
+    version: 1,
+    name: workflow?.name?.trim() || 'Untitled Workflow',
+    description: workflow?.description?.trim() || '',
+    trigger: triggerNode?.type === 'trigger.schedule'
+      ? {
+          type: 'schedule',
+          schedule: triggerNode.config,
+        }
+      : {
+          type: 'manual',
+        },
+    targeting: {
+      customerFilterId: audienceNode?.type === 'audience.load' ? audienceNode.config.customerFilterId : '',
+      transactionFilterId: audienceNode?.type === 'audience.load' ? audienceNode.config.transactionFilterId ?? '' : '',
+    },
+    statement: documentNode?.type === 'document.generate_statement'
+      ? {
+          templateId: documentNode.config.statementTemplateId,
+          output: {
+            format: documentNode.config.outputFormat,
+            filenamePattern: documentNode.config.filenamePattern,
+            storageFolderNodeId: documentNode.config.storageFolderNodeId ?? '',
+            linkTtlDays: documentNode.config.linkTtlDays,
+          },
+        }
+      : null,
+    messages,
+  };
 }
 
 function ensureUniqueNodeIds(nodes: WorkflowNode[]) {
@@ -105,7 +283,7 @@ function buildGraphMaps(graph: WorkflowDraftGraphV1) {
     outgoing.get(edge.from)?.push(edge.to);
   }
 
-  return { nodesById, incoming, outgoing };
+  return { incoming, outgoing };
 }
 
 function topologicalSort(graph: WorkflowDraftGraphV1, incoming: Map<string, string[]>, outgoing: Map<string, string[]>): string[] {
@@ -188,7 +366,10 @@ function ensureSingleConnectedFlow(graph: WorkflowDraftGraphV1, outgoing: Map<st
   }
 }
 
-function resolveTrigger(nodes: WorkflowNode[]): { triggerNode: WorkflowNode; triggerType: WorkflowTriggerTypeValue; triggerConfig: WorkflowTriggerConfig } {
+function resolveTrigger(nodes: WorkflowNode[]): {
+  triggerType: WorkflowTriggerTypeValue;
+  triggerConfig: WorkflowTriggerConfig;
+} {
   const triggerNodes = nodes.filter((node) => node.type.startsWith('trigger.'));
   if (triggerNodes.length !== 1) {
     throw new Error('Workflow must include exactly one trigger node.');
@@ -198,7 +379,6 @@ function resolveTrigger(nodes: WorkflowNode[]): { triggerNode: WorkflowNode; tri
 
   if (triggerNode.type === 'trigger.manual') {
     return {
-      triggerNode,
       triggerType: 'MANUAL',
       triggerConfig: { type: 'manual' },
     };
@@ -206,7 +386,6 @@ function resolveTrigger(nodes: WorkflowNode[]): { triggerNode: WorkflowNode; tri
 
   if (triggerNode.type === 'trigger.schedule') {
     return {
-      triggerNode,
       triggerType: 'SCHEDULE',
       triggerConfig: {
         type: 'schedule',
@@ -218,36 +397,41 @@ function resolveTrigger(nodes: WorkflowNode[]): { triggerNode: WorkflowNode; tri
   throw new Error(`Unsupported trigger node type: ${triggerNode.type}`);
 }
 
-function buildAudienceSnapshot(resource: WorkflowAudienceResource): WorkflowAudienceSnapshot {
+function buildAudienceSnapshot(
+  nodeConfig: Extract<WorkflowNode, { type: 'audience.load' }>['config'],
+  customerFilterResource: WorkflowFilterResource,
+  transactionFilterResource?: WorkflowFilterResource | null,
+): WorkflowAudienceSnapshot {
   return {
-    audienceId: resource.id,
-    name: resource.name,
-    customerFilterId: resource.customerFilterId,
-    customerFilterDefinition: resource.customerFilterDefinition,
-    transactionFilterId: resource.transactionFilterId,
-    transactionFilterDefinition: resource.transactionFilterDefinition,
+    name: nodeConfig.name,
+    description: nodeConfig.description,
+    customerFilterId: customerFilterResource.id,
+    customerFilterDefinition: customerFilterResource.definition,
+    transactionFilterId: transactionFilterResource?.id ?? null,
+    transactionFilterDefinition: transactionFilterResource?.definition ?? null,
   };
 }
 
-function buildDocumentSnapshot(resource: WorkflowDocumentResource): WorkflowDocumentSnapshot {
-  if (resource.statementTemplate.status !== 'PUBLISHED') {
-    throw new Error(`Document definition "${resource.name}" must reference a published statement template.`);
+function buildDocumentSnapshot(
+  nodeConfig: Extract<WorkflowNode, { type: 'document.generate_statement' }>['config'],
+  templateResource: WorkflowStatementTemplateResource,
+): WorkflowDocumentSnapshot {
+  if (templateResource.status !== 'PUBLISHED') {
+    throw new Error(`Statement template "${templateResource.name}" must be published to be used in a workflow.`);
   }
 
   return {
-    documentDefinitionId: resource.id,
-    name: resource.name,
-    outputFormat: resource.outputFormat,
-    filenamePattern: resource.filenamePattern,
-    linkTtlDays: resource.linkTtlDays,
-    storageFolderNodeId: resource.storageFolderNodeId,
     statementTemplate: {
-      id: resource.statementTemplate.id,
-      name: resource.statementTemplate.name,
-      version: resource.statementTemplate.version,
+      id: templateResource.id,
+      name: templateResource.name,
+      version: templateResource.version,
       status: 'PUBLISHED',
-      source: resource.statementTemplate.source,
+      source: templateResource.source,
     },
+    outputFormat: nodeConfig.outputFormat,
+    filenamePattern: nodeConfig.filenamePattern,
+    storageFolderNodeId: nodeConfig.storageFolderNodeId ?? null,
+    linkTtlDays: nodeConfig.linkTtlDays,
   };
 }
 
@@ -304,11 +488,11 @@ function ensureTemplateMappings(
   }
 }
 
-export function compileWorkflowDefinition(input: {
+export function compileWorkflowGraph(input: {
   draftGraph: unknown;
   resources: WorkflowCompilerResources;
-}): WorkflowCompileResult {
-  const draftGraph = parseDraftGraph(input.draftGraph);
+}) {
+  const draftGraph = parseWorkflowDraftGraph(input.draftGraph);
   ensureUniqueNodeIds(draftGraph.nodes);
 
   const { incoming, outgoing } = buildGraphMaps(draftGraph);
@@ -338,22 +522,30 @@ export function compileWorkflowDefinition(input: {
     }
 
     if (node.type === 'audience.load') {
-      const resource = input.resources.audiences.get(node.config.audienceId);
-      if (!resource) {
-        throw new Error('Selected workflow audience was not found.');
+      const customerFilterResource = input.resources.customerFilters.get(node.config.customerFilterId);
+      if (!customerFilterResource) {
+        throw new Error('Selected customer filter was not found.');
       }
 
-      audienceSnapshots.set(resource.id, buildAudienceSnapshot(resource));
+      const transactionFilterResource = node.config.transactionFilterId
+        ? input.resources.transactionFilters.get(node.config.transactionFilterId)
+        : null;
+
+      if (node.config.transactionFilterId && !transactionFilterResource) {
+        throw new Error('Selected transaction filter was not found.');
+      }
+
+      audienceSnapshots.set('audience', buildAudienceSnapshot(node.config, customerFilterResource, transactionFilterResource));
       continue;
     }
 
     if (node.type === 'document.generate_statement') {
-      const resource = input.resources.documents.get(node.config.documentDefinitionId);
+      const resource = input.resources.statementTemplates.get(node.config.statementTemplateId);
       if (!resource) {
-        throw new Error('Selected workflow document definition was not found.');
+        throw new Error('Selected statement template was not found.');
       }
 
-      documentSnapshots.set(resource.id, buildDocumentSnapshot(resource));
+      documentSnapshots.set('document', buildDocumentSnapshot(node.config, resource));
       continue;
     }
 
@@ -392,7 +584,7 @@ export function compileWorkflowDefinition(input: {
     triggerType,
     triggerConfig,
     compiledDefinition: {
-      version: 1,
+      version: 1 as const,
       trigger: triggerConfig,
       nodes: draftGraph.nodes,
       edges: draftGraph.edges,
@@ -402,5 +594,25 @@ export function compileWorkflowDefinition(input: {
         templates: [...templateSnapshots.values()],
       },
     },
+  };
+}
+
+export function compileWorkflowDefinition(input: {
+  draftDefinition: unknown;
+  resources: WorkflowCompilerResources;
+}): WorkflowCompileResult {
+  const draftDefinition = parseWorkflowDraftDefinition(input.draftDefinition);
+  const draftGraph = workflowDefinitionToGraph(draftDefinition);
+  const graphCompileResult = compileWorkflowGraph({
+    draftGraph,
+    resources: input.resources,
+  });
+
+  return {
+    triggerType: graphCompileResult.triggerType,
+    triggerConfig: graphCompileResult.triggerConfig,
+    draftDefinition,
+    draftGraph,
+    compiledDefinition: graphCompileResult.compiledDefinition,
   };
 }

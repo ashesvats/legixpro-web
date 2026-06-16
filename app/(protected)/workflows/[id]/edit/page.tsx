@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
 import {
   getWorkflowForEditor,
-  listWorkflowAudiences,
-  listWorkflowDocumentDefinitions,
+  listWorkflowCustomerFilterOptions,
+  listWorkflowTransactionFilterOptions,
+  listWorkflowStatementTemplateOptions,
+  listWorkflowStorageFolderOptions,
   listWorkflowEmailTemplateOptions,
   listWorkflowSmsTemplateOptions,
 } from '@/app/actions/workflow_actions';
@@ -20,10 +22,13 @@ type WorkflowEditorPageProps = {
 export default async function WorkflowEditorPage({ params }: WorkflowEditorPageProps) {
   await requireAccessPolicy(ACCESS_POLICIES.pages.workflows);
   const { id } = await params;
-  const [workflowResponse, audiences, documents, emailTemplates, smsTemplates] = await Promise.all([
+  
+  const [workflowResponse, customerFilters, transactionFilters, statementTemplates, storageFolders, emailTemplates, smsTemplates] = await Promise.all([
     getWorkflowForEditor({ workflowId: id }),
-    listWorkflowAudiences(),
-    listWorkflowDocumentDefinitions(),
+    listWorkflowCustomerFilterOptions(),
+    listWorkflowTransactionFilterOptions(),
+    listWorkflowStatementTemplateOptions(),
+    listWorkflowStorageFolderOptions(),
     listWorkflowEmailTemplateOptions(),
     listWorkflowSmsTemplateOptions(),
   ]);
@@ -44,8 +49,10 @@ export default async function WorkflowEditorPage({ params }: WorkflowEditorPageP
           <WorkflowEditorClient
             key={`${workflowResponse.data.id}-${workflowResponse.data.version}-${workflowResponse.data.status}`}
             workflow={workflowResponse.data}
-            audiences={audiences}
-            documents={documents}
+            customerFilters={customerFilters}
+            transactionFilters={transactionFilters}
+            statementTemplates={statementTemplates}
+            storageFolders={storageFolders}
             emailTemplates={emailTemplates}
             smsTemplates={smsTemplates}
           />

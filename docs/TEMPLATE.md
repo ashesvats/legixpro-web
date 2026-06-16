@@ -14,6 +14,15 @@ A template consists of:
 - DSL source stored in `source`
 - sample JSON stored in `dataSource`, generated from the Customer and Transaction field catalogue at creation time
 
+The statement-template data contract is intentionally minimal:
+
+```json
+{
+  "customer": {},
+  "transactions": []
+}
+```
+
 Statement templates bind directly to the canonical `Customer` and `Transaction` rows exposed through `config/template-fields.ts`. There is no per-template data source configuration. Bank-specific CSV ingestion is the responsibility of the Forward Deployed Engineer; see `docs/APP_CUSTOMIZATION.md`.
 
 The current system is code-first. Templates are written in the LedgixPro HTML-like DSL and previewed through the template editor.
@@ -48,7 +57,9 @@ Source of truth: `prisma/schema.prisma`, `app/actions/template_actions.ts`.
 Statement templates use the strict field catalogue declared in `config/template-fields.ts`. Two arrays drive everything the editor and validator expose:
 
 - `customerFields` — fields available under `customer.*`
-- `transactionFields` — fields available under `transactions.0.*` (and inside `<Each source="transactions">`)
+- `transactionFields` — fields available under `transactions.0.*`
+
+Inside `<Table source="transactions">` columns and `<Each source="transactions">` blocks, transaction rows are also exposed as row-local fields such as `transactionDate`, `description`, and `referenceNumber`.
 
 The same file exports `buildSampleStatementData()`, used to seed the `dataSource` JSON for every new statement template. Updating the catalogue is the only supported way to add, rename, or remove a customer/transaction variable across the platform.
 
@@ -118,8 +129,6 @@ This list reflects the current capability manifest and validator rules.
 
 | Tag | Required attrs | Optional attrs | Notes |
 | --- | --- | --- | --- |
-| `Globals` | none | none | May only contain `Var` children |
-| `Var` | `name`, `type` | `default` | Global declarations only |
 | `Page` | `id` | `size`, `margin` | Root printable page |
 | `Header` | none | none | Semantic page header |
 | `Footer` | none | none | Semantic page footer |
@@ -139,7 +148,6 @@ This list reflects the current capability manifest and validator rules.
 
 ### Nesting Constraints
 
-- `Globals` may only contain `Var`.
 - `Table` may only contain `Column`.
 
 ### Data-Bound Attributes
@@ -161,10 +169,10 @@ Static path validation is skipped for:
 
 Supported expression behavior:
 
-- dot-path traversal such as `customer.name`
-- array indexing such as `transactions.0.balance`
-- formatter pipes such as `summary.closing_balance|currency`
-- local loop variables for `Each`, including `item` and `index`
+- dot-path traversal such as `customer.fullName`
+- array indexing such as `transactions.0.referenceNumber`
+- row-local transaction fields such as `description` inside transaction tables and loops
+- formatter pipes such as `transactions.0.referenceNumber|text`
 
 Current formatters:
 
@@ -178,11 +186,10 @@ Missing values render as `-`.
 ## Template Authoring Checklist
 
 1. Start with `<Page id="...">`.
-2. Use `Globals` and `Var` only for declared global values.
-3. Keep referenced sample data paths valid.
-4. Use `Table` only with `Column` children.
-5. Use `format` only when the target value should be displayed as `currency`, `date`, `number`, or raw `text`.
-6. Submit for approval only after the template validates with no errors.
+2. Keep referenced sample data paths valid.
+3. Use `Table` only with `Column` children.
+4. Use `format` only when the target value should be displayed as `currency`, `date`, `number`, or raw `text`.
+5. Submit for approval only after the template validates with no errors.
 
 ## References
 

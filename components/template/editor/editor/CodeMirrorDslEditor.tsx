@@ -10,8 +10,10 @@ import { getTemplateCapabilityManifest } from "../dsl/manifest";
 import { normalizeDslSource } from "../dsl/normalize";
 import { parseLezerCst } from "../dsl/lezer/adapter";
 import { dslLanguageSupport } from "../dsl/lezer/language";
-import type { Diagnostic, DslAst } from "../dsl/types";
+import type { Diagnostic, DslAst, DslNode } from "../dsl/types";
 import type { EditorDiagnostic, EditorEdit, EditorSnapshot, TemplateEditorApi } from "./api";
+import { getTagRange } from "./tag-rewriter";
+import { useTemplateEditorStore } from "@/stores/templateEditorStore";
 
 type CodeMirrorDslEditorProps = {
   source: string;
@@ -89,6 +91,30 @@ const editorTheme = EditorView.theme({
     backgroundImage: "linear-gradient(45deg, transparent 65%, var(--destructive) 80%, transparent 90%)",
   },
 });
+
+function findNodeAtOffset(ast: DslAst, source: string, offset: number): DslNode | null {
+  let matchedNode: DslNode | null = null;
+
+  function traverse(node: DslNode) {
+    if (node.type !== "Root") {
+      const range = getTagRange(source, node.loc.offset);
+      if (range && offset >= range.from && offset <= range.to) {
+        matchedNode = node;
+        return;
+      }
+    }
+
+    for (const child of node.children) {
+      if (child && "children" in child) {
+        traverse(child);
+        if (matchedNode) return;
+      }
+    }
+  }
+
+  traverse(ast);
+  return matchedNode;
+}
 
 export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEditorProps>(function CodeMirrorDslEditor(
   {
@@ -168,6 +194,14 @@ export const CodeMirrorDslEditor = forwardRef<TemplateEditorApi, CodeMirrorDslEd
           const head = update.state.selection.main.head;
           const line = update.state.doc.lineAt(head);
           onCursorChangeRef.current?.({ line: line.number, column: head - line.from + 1 });
+
+          // Synchronize selection back to visual editor
+          const currentSource = update.state.doc.toString();
+          const nodeAtCursor = findNodeAtOffset(astRef.current, currentSource, head);
+          const { selectedNode, setSelectedNode } = useTemplateEditorStore.getState();
+          if (nodeAtCursor && selectedNode?.loc.offset !== nodeAtCursor.loc.offset) {
+            setSelectedNode(nodeAtCursor);
+          }
         }
 
         if (!update.docChanged) {

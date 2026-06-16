@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { WORKFLOW_OUTPUT_KEYS } from '@/components/workflows/workflow.types';
 
 const cuidSchema = z.string().cuid();
+const draftReferenceIdSchema = z.string().trim().max(120);
 
 export const workflowOutputKeySchema = z.enum(WORKFLOW_OUTPUT_KEYS);
 
@@ -26,6 +27,34 @@ export const workflowTriggerConfigSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+export const workflowDraftMessageSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  type: z.enum(['email', 'sms']),
+  templateId: draftReferenceIdSchema,
+  templateMappings: z.array(workflowTemplateMappingSchema).max(40),
+});
+
+export const workflowDraftDefinitionSchema = z.object({
+  version: z.literal(1),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(240),
+  trigger: workflowTriggerConfigSchema,
+  targeting: z.object({
+    customerFilterId: draftReferenceIdSchema,
+    transactionFilterId: draftReferenceIdSchema,
+  }),
+  statement: z.object({
+    templateId: draftReferenceIdSchema,
+    output: z.object({
+      format: z.literal('PDF'),
+      filenamePattern: z.string().trim().min(1).max(120),
+      storageFolderNodeId: draftReferenceIdSchema,
+      linkTtlDays: z.coerce.number().int().min(1).max(365),
+    }),
+  }).nullable(),
+  messages: z.array(workflowDraftMessageSchema).max(20),
+});
+
 export const workflowNodeSchema = z.discriminatedUnion('type', [
   z.object({
     id: z.string().trim().min(1).max(120),
@@ -41,14 +70,21 @@ export const workflowNodeSchema = z.discriminatedUnion('type', [
     id: z.string().trim().min(1).max(120),
     type: z.literal('audience.load'),
     config: z.object({
-      audienceId: cuidSchema,
+      name: z.string().trim().max(120).optional(),
+      description: z.string().trim().max(240).optional(),
+      customerFilterId: cuidSchema,
+      transactionFilterId: cuidSchema.optional().nullable(),
     }),
   }),
   z.object({
     id: z.string().trim().min(1).max(120),
     type: z.literal('document.generate_statement'),
     config: z.object({
-      documentDefinitionId: cuidSchema,
+      statementTemplateId: cuidSchema,
+      outputFormat: z.literal('PDF'),
+      filenamePattern: z.string().trim().min(1).max(120),
+      storageFolderNodeId: cuidSchema.optional().nullable(),
+      linkTtlDays: z.coerce.number().int().min(1).max(365),
     }),
   }),
   z.object({

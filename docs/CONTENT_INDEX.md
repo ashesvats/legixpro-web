@@ -9,12 +9,13 @@
 | `docs/APP_CUSTOMIZATION.md` | Forward Deployed Engineer ownership model, `config/template-fields.ts` field catalogue, per-bank CSV ingestion guidance |
 | `docs/EMAIL_TEMPLATE.md` | MJML email template module, database persistence, customer-variable substitution, and render method |
 | `docs/COMMUNICATION_TEMPLATE.md` | Cross-channel communication template modules for Email, WhatsApp, and SMS with shared customer mapping |
-| `docs/WORKFLOWS.md` | Workflow authoring module, reusable audiences/documents, compiled graph contract, and activation snapshot behavior |
+| `docs/WORKFLOWS.md` | Workflow authoring module, compiled graph contract, and activation snapshot behavior |
 | `docs/DESIGN.md` | Product or UI design guidance once populated; currently a placeholder |
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |
 | `docs/TEMPLATE_EDITOR.md` | Template editor internals, AST, parser pipeline, rendering integration |
 | `docs/TEMPLATE_EDITOR_ADVANCE.md` | Advanced DSL or editor-extension work such as new tags, formatters, parser changes |
+| `docs/COMPONENT_ATTRIBUTES_EDITOR.md` | Detailed plan and implementation guide for component selection and the visual attributes editor UI |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |
 | `docs/TODO-auth-rbac-followups.md` | Existing auth/RBAC follow-up list |
 | `docs/USER_MANAGMENT.md` | User management domain, lifecycle, roles, audit logging, notifications |

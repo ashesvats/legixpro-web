@@ -17,19 +17,6 @@ export type WorkflowTemplateMapping = {
 export type WorkflowTriggerTypeValue = 'MANUAL' | 'SCHEDULE';
 export type WorkflowDefinitionStatusView = 'draft' | 'pending_approval' | 'active' | 'archived';
 
-export type WorkflowNodeType =
-  | 'trigger.manual'
-  | 'trigger.schedule'
-  | 'trigger.api'
-  | 'audience.load'
-  | 'document.generate_statement'
-  | 'communication.send_email'
-  | 'communication.send_sms'
-  | 'communication.send_whatsapp'
-  | 'logic.condition'
-  | 'logic.split_path'
-  | 'logic.wait';
-
 export type WorkflowScheduleConfig = {
   mode: 'cron';
   expression: string;
@@ -44,6 +31,53 @@ export type WorkflowTriggerConfig =
       type: 'schedule';
       schedule: WorkflowScheduleConfig;
     };
+
+export type WorkflowDraftTargeting = {
+  customerFilterId: string;
+  transactionFilterId: string;
+};
+
+export type WorkflowDraftStatementOutput = {
+  format: 'PDF';
+  filenamePattern: string;
+  storageFolderNodeId: string;
+  linkTtlDays: number;
+};
+
+export type WorkflowDraftStatementDefinition = {
+  templateId: string;
+  output: WorkflowDraftStatementOutput;
+};
+
+export type WorkflowDraftMessageDefinition = {
+  id: string;
+  type: 'email' | 'sms';
+  templateId: string;
+  templateMappings: WorkflowTemplateMapping[];
+};
+
+export type WorkflowDraftDefinitionV1 = {
+  version: 1;
+  name: string;
+  description: string;
+  trigger: WorkflowTriggerConfig;
+  targeting: WorkflowDraftTargeting;
+  statement: WorkflowDraftStatementDefinition | null;
+  messages: WorkflowDraftMessageDefinition[];
+};
+
+export type WorkflowNodeType =
+  | 'trigger.manual'
+  | 'trigger.schedule'
+  | 'trigger.api'
+  | 'audience.load'
+  | 'document.generate_statement'
+  | 'communication.send_email'
+  | 'communication.send_sms'
+  | 'communication.send_whatsapp'
+  | 'logic.condition'
+  | 'logic.split_path'
+  | 'logic.wait';
 
 export type WorkflowNode =
   | {
@@ -60,14 +94,21 @@ export type WorkflowNode =
       id: string;
       type: 'audience.load';
       config: {
-        audienceId: string;
+        name?: string;
+        description?: string;
+        customerFilterId: string;
+        transactionFilterId?: string | null;
       };
     }
   | {
       id: string;
       type: 'document.generate_statement';
       config: {
-        documentDefinitionId: string;
+        statementTemplateId: string;
+        outputFormat: 'PDF';
+        filenamePattern: string;
+        storageFolderNodeId?: string | null;
+        linkTtlDays: number;
       };
     }
   | {
@@ -99,8 +140,8 @@ export type WorkflowDraftGraphV1 = {
 };
 
 export type WorkflowAudienceSnapshot = {
-  audienceId: string;
-  name: string;
+  name?: string;
+  description?: string;
   customerFilterId: string;
   customerFilterDefinition: unknown;
   transactionFilterId: string | null;
@@ -108,12 +149,6 @@ export type WorkflowAudienceSnapshot = {
 };
 
 export type WorkflowDocumentSnapshot = {
-  documentDefinitionId: string;
-  name: string;
-  outputFormat: 'PDF';
-  filenamePattern: string;
-  linkTtlDays: number;
-  storageFolderNodeId: string | null;
   statementTemplate: {
     id: string;
     name: string;
@@ -121,6 +156,10 @@ export type WorkflowDocumentSnapshot = {
     status: 'PUBLISHED';
     source: string;
   };
+  outputFormat: 'PDF';
+  filenamePattern: string;
+  storageFolderNodeId: string | null;
+  linkTtlDays: number;
 };
 
 export type WorkflowChannelTemplateSnapshot = {
@@ -156,23 +195,7 @@ export type WorkflowGraphV1 = {
 export type WorkflowCompileResult = {
   triggerType: WorkflowTriggerTypeValue;
   triggerConfig: WorkflowTriggerConfig;
+  draftDefinition: WorkflowDraftDefinitionV1;
+  draftGraph: WorkflowDraftGraphV1;
   compiledDefinition: WorkflowGraphV1;
-};
-
-export type WorkflowCommunicationStepDraft = {
-  id: string;
-  type: 'email' | 'sms';
-  templateId: string;
-  templateMappings: WorkflowTemplateMapping[];
-};
-
-export type WorkflowEditorState = {
-  name: string;
-  description: string;
-  triggerType: WorkflowTriggerTypeValue;
-  scheduleExpression: string;
-  scheduleTimezone: string;
-  audienceId: string;
-  documentDefinitionId: string;
-  communicationSteps: WorkflowCommunicationStepDraft[];
 };

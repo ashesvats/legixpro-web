@@ -37,7 +37,6 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body><ThemeProvider
-        attribute="class"
         defaultTheme="light"
         enableSystem
         disableTransitionOnChange

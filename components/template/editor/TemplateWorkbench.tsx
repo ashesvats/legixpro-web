@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ComponentInspector } from "./editor/ComponentInspector";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -23,6 +24,7 @@ import {
     TextIcon,
     Undo03Icon,
     ValidationIcon,
+    Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import {
     approveTemplate,
@@ -46,9 +48,6 @@ import {
     MenubarLabel,
     MenubarMenu,
     MenubarSeparator,
-    MenubarSub,
-    MenubarSubContent,
-    MenubarSubTrigger,
     MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -59,17 +58,17 @@ import { useTemplateEditorStore } from "@/stores/templateEditorStore";
 import { TemplateEditorPreviewPane } from "./TemplateEditorPreviewPane";
 import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
 import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
-import { TemplateVariablesPanel } from "./TemplateVariablesPanel";
+import { TemplateSettingsPanel } from "./TemplateSettingsPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
 import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
 import type { SidebarTabId, VersionOption } from "./template-workbench.types";
-import type { TemplateVariableEntry } from "./template-workbench.variables";
-import { buildTemplateVariableSections } from "./template-workbench.variables";
 import { CodeMirrorDslEditor } from "./editor/CodeMirrorDslEditor";
 import type { TemplateEditorApi } from "./editor/api";
 import { createPdfExportClone } from "./editor/pdf-export";
 import { blankTemplate } from "./samples";
+import { getTagRange, rebuildTag } from "./editor/tag-rewriter";
+import type { DslNode } from "./dsl/types";
 
 export type TemplateWorkbenchProps = {
     session: AuthSession;
@@ -85,18 +84,18 @@ export type TemplateWorkbenchProps = {
 
 const insertItems = [
     { label: "Text", icon: TextIcon, snippet: '<Text style="text-base">New text</Text>' },
-    { label: "Field", icon: CodeIcon, snippet: '<Field label="Label" path="master.name" />' },
-    { label: "Table", icon: LayoutTable01Icon, snippet: '<Table source="transactions">\n  <Column header="Date" path="date" />\n</Table>' },
+    { label: "Field", icon: CodeIcon, snippet: '<Field label="Customer Name" path="customer.fullName" />' },
+    { label: "Table", icon: LayoutTable01Icon, snippet: '<Table source="transactions">\n  <Column header="Date" path="transactionDate" />\n</Table>' },
     { label: "Row", icon: InsertRowIcon, snippet: "<Row>\n  <Column></Column>\n</Row>" },
     { label: "Column", icon: InsertColumnIcon, snippet: '<Column width="50%"></Column>' },
     { label: "Image", icon: Image01Icon, snippet: '<Image src="/logo.png" />' },
-    { label: "Barcode / QR", icon: QrCodeIcon, snippet: '<QR value="{{account.number}}" />' },
+    { label: "Barcode / QR", icon: QrCodeIcon, snippet: '<QR value="customer.uid" />' },
     { label: "Line", icon: LineIcon, snippet: "<Divider />" },
     { label: "Spacer", icon: ParagraphSpacingIcon, snippet: '<Section gap="4"></Section>' },
     { label: "Page Break", icon: FileAddIcon, snippet: '<Page id="new-page" size="A4" margin="20mm">\n</Page>' },
 ] as const;
 
-const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "variables">> = ["components", "assets", "errors", "history", "assistant", "settings"];
+const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "settings">> = ["components", "errors", "history", "assistant"];
 
 export function TemplateWorkbench({
     session,
@@ -114,6 +113,7 @@ export function TemplateWorkbench({
     const editorApiRef = useRef<TemplateEditorApi | null>(null);
     const previewRef = useRef<HTMLDivElement | null>(null);
     const cycleRef = useRef(0);
+    const [inspectorOpen, setInspectorOpen] = useState(true);
 
     const {
         draft,
@@ -157,7 +157,16 @@ export function TemplateWorkbench({
         setDraft,
         setSource,
         setPipeline,
+        settings,
+        setSettings,
     } = useTemplateEditorStore();
+
+    const selectedNode = useTemplateEditorStore((state) => state.selectedNode);
+    useEffect(() => {
+        if (selectedNode) {
+            setInspectorOpen(true);
+        }
+    }, [selectedNode]);
 
     useEffect(() => {
         initialize({
@@ -176,8 +185,6 @@ export function TemplateWorkbench({
     const searchMatches = useMemo(() => getSearchMatches(source, searchTerm), [source, searchTerm]);
     const activeSearchIndex = searchMatches.length ? Math.min(activeMatchIndex, searchMatches.length - 1) : 0;
     const visibleAst = errorCount ? lastGoodAst : pipeline.ast;
-    const variableSections = useMemo(() => buildTemplateVariableSections(pipeline.ast), [pipeline.ast]);
-    const hasVariableItems = variableSections.some((section) => section.items.length > 0);
 
     const versionOptions = useMemo<VersionOption[]>(() => {
         const options: VersionOption[] = [
@@ -380,9 +387,18 @@ export function TemplateWorkbench({
         setStatusMessage("Inserted DSL element");
     };
 
-    const insertVariable = (variable: TemplateVariableEntry) => {
-        insertSnippet(variable.insertText);
-    };
+    const handleUpdateAttributes = useCallback((node: DslNode, newAttrs: Record<string, string | true>) => {
+        const api = editorApiRef.current;
+        if (!api) return;
+
+        const currentSource = api.getSource();
+        const range = getTagRange(currentSource, node.loc.offset);
+        if (range) {
+            const newTag = rebuildTag(node.type, newAttrs, range.isSelfClosing);
+            api.applyEdits([{ from: range.from, to: range.to, insert: newTag }], { origin: "inspector-edit" });
+            setStatusMessage(`Updated <${node.type}> attributes`);
+        }
+    }, [setStatusMessage]);
 
     const replaceCurrentMatch = () => {
         const match = searchMatches[activeSearchIndex];
@@ -412,7 +428,11 @@ export function TemplateWorkbench({
     };
 
     return (
-        <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-muted/40 text-foreground">
+        <Tabs
+            value={activeSidebarTab}
+            onValueChange={(value) => setActiveSidebarTab(value as SidebarTabId)}
+            className="flex h-screen min-h-0 flex-col overflow-hidden bg-muted/40 text-foreground"
+        >
             <TemplateWorkbenchHeader
                 templateName={templateName}
                 templateLabels={templateLabels}
@@ -442,22 +462,16 @@ export function TemplateWorkbench({
             />
 
             <main className="min-h-0 flex-1 overflow-hidden">
-                <Tabs
-                    orientation="vertical"
-                    value={activeSidebarTab}
-                    onValueChange={(value) => setActiveSidebarTab(value as SidebarTabId)}
-                    className="grid h-full min-h-0 grid-cols-[auto_minmax(0,1fr)] gap-0"
-                >
-                    <TemplateEditorSidebarTabs
-                        activeTab={activeSidebarTab}
-                        collapsed={sidebarCollapsed}
-                        errorCount={errorCount}
-                        onTabChange={setActiveSidebarTab}
-                        onToggleCollapsed={() => setSidebarCollapsed(!sidebarCollapsed)}
-                    />
-
-                    <div className="min-h-0 overflow-hidden">
-                        <TabsContent value="template" className="mt-0 grid h-full min-h-0 grid-cols-[minmax(420px,1fr)_minmax(360px,40vw)] overflow-hidden">
+                <div className="h-full w-full min-h-0 overflow-hidden bg-background">
+                    <TabsContent
+                        value="template"
+                        className={cn(
+                            "mt-0 grid h-full min-h-0 overflow-hidden bg-background",
+                            inspectorOpen
+                                ? "grid-cols-[minmax(400px,1fr)_minmax(320px,35vw)_320px]"
+                                : "grid-cols-[minmax(400px,1fr)_minmax(320px,40vw)]"
+                        )}
+                    >
                             <section className="flex min-h-0 flex-col overflow-hidden bg-background">
                                 <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
                                     <div className="flex items-center gap-5 text-xs text-muted-foreground">
@@ -481,6 +495,22 @@ export function TemplateWorkbench({
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </div>
+
+                                    {/* Properties Toggle Button on the Right */}
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className={cn(
+                                                "h-8 gap-1.5 px-2.5 text-xs rounded-md",
+                                                inspectorOpen && "bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
+                                            )}
+                                            onClick={() => setInspectorOpen(!inspectorOpen)}
+                                        >
+                                            <HugeiconsIcon icon={Settings01Icon} className="size-4" />
+                                            Properties
+                                        </Button>
+                                    </div>
                                 </div>
 
                                 <div className="sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-3 border-b bg-background px-3 py-2">
@@ -490,31 +520,6 @@ export function TemplateWorkbench({
                                                 <HugeiconsIcon icon={FileAddIcon} data-icon="inline-start" />Insert
                                             </MenubarTrigger>
                                             <MenubarContent className="w-64">
-                                                <MenubarSub>
-                                                    <MenubarSubTrigger>
-                                                        <HugeiconsIcon icon={CodeIcon} />Variables
-                                                    </MenubarSubTrigger>
-                                                    <MenubarSubContent className="w-72">
-                                                        {hasVariableItems ? variableSections.map((section) => (
-                                                            <MenubarSub key={section.id}>
-                                                                <MenubarSubTrigger>{section.label}</MenubarSubTrigger>
-                                                                <MenubarSubContent className="w-72">
-                                                                    {section.items.length ? section.items.map((item) => (
-                                                                        <MenubarItem key={item.id} onSelect={() => insertVariable(item)} disabled={!isEditing}>
-                                                                            <span className="truncate">{item.label}</span>
-                                                                            <span className="ml-auto truncate text-xs text-muted-foreground">{item.path}</span>
-                                                                        </MenubarItem>
-                                                                    )) : (
-                                                                        <MenubarItem disabled>No variables available</MenubarItem>
-                                                                    )}
-                                                                </MenubarSubContent>
-                                                            </MenubarSub>
-                                                        )) : (
-                                                            <MenubarItem disabled>No variables available</MenubarItem>
-                                                        )}
-                                                    </MenubarSubContent>
-                                                </MenubarSub>
-                                                <MenubarSeparator />
                                                 <MenubarLabel>Elements</MenubarLabel>
                                                 {insertItems.map((item) => (
                                                     <MenubarItem key={item.label} onSelect={() => insertSnippet(item.snippet)} disabled={!isEditing}>
@@ -663,24 +668,28 @@ export function TemplateWorkbench({
                                 previewRef={previewRef}
                                 onZoomChange={setZoom}
                             />
+
+                            {inspectorOpen && (
+                                <ComponentInspector
+                                    onUpdateAttributes={handleUpdateAttributes}
+                                    onClose={() => setInspectorOpen(false)}
+                                />
+                            )}
                         </TabsContent>
 
-                        <TabsContent value="variables" className="mt-0 h-full min-h-0">
-                            <TemplateVariablesPanel
-                                sections={variableSections}
+                        <TabsContent value="settings" className="mt-0 h-full min-h-0 bg-background">
+                            <TemplateSettingsPanel
+                                settings={settings}
                                 isEditing={isEditing}
-                                onInsertVariable={(value) => insertSnippet(value)}
+                                onSettingsChange={setSettings}
                             />
                         </TabsContent>
 
-                        {placeholderTabs.map((tab) => (
-                            <TabsContent key={tab} value={tab} className="mt-0 h-full min-h-0">
-                                <TemplateSidebarTabPanel title={tab[0].toUpperCase() + tab.slice(1)} description={sidebarTabDescriptions[tab]} />
-                            </TabsContent>
-                        ))}
+                        <TabsContent value="assistant" className="mt-0 h-full min-h-0 bg-background">
+                            <TemplateSidebarTabPanel title="AI Assistant" description={sidebarTabDescriptions["assistant"]} />
+                        </TabsContent>
                     </div>
-                </Tabs>
-            </main>
-        </div>
+                </main>
+            </Tabs>
     );
 }

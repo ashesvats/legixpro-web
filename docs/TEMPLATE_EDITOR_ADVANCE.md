@@ -45,8 +45,8 @@ The DSL is HTML-like:
 ```html
 <Page id="statement-page-1" size="A4">
   <Section title="Customer Information">
-    <Field label="Customer Name" path="customer.name" />
-    <Text>{{statement_period}}</Text>
+    <Field label="Customer Name" path="customer.fullName" />
+    <Text>{{customer.uid}}</Text>
   </Section>
 </Page>
 ```
@@ -55,10 +55,10 @@ Supported source constructs:
 
 - Opening tags: `<Section>`
 - Closing tags: `</Section>`
-- Self-closing tags: `<Field label="Name" path="customer.name" />`
+- Self-closing tags: `<Field label="Name" path="customer.fullName" />`
 - Text nodes: plain text between tags
-- Interpolations: `{{globals.bank_name}}`
-- Formatter pipes in text interpolation: `{{summary.closing_balance|currency}}`
+- Interpolations: `{{customer.fullName}}`
+- Formatter pipes in text interpolation: `{{transactions.0.referenceNumber|text}}`
 
 Attribute values may be double quoted, single quoted, or bare. Boolean attributes are represented as `true`.
 
@@ -165,8 +165,7 @@ Current validation includes:
 
 - unknown tags
 - missing required attributes
-- invalid child nesting for `Globals` and `Table`
-- duplicate `Globals` variable names
+- invalid child nesting for `Table`
 - unresolved statically checkable data paths
 - missing top-level `Page`
 
@@ -184,10 +183,10 @@ File: `components/template/editor/dsl/evaluate.ts`
 
 Supported expression behavior:
 
-- Dot path traversal: `customer.name`
-- Array index traversal: `transactions.0.balance`
-- Local variables for `Each`: `item.description`, `index`
-- Formatter pipe: `summary.closing_balance|currency`
+- Dot path traversal: `customer.fullName`
+- Array index traversal: `transactions.0.referenceNumber`
+- Row-local transaction fields in `Table source="transactions"` and `Each source="transactions"`: `description`
+- Formatter pipe: `transactions.0.referenceNumber|text`
 
 Current formatters:
 
@@ -215,7 +214,6 @@ Responsibilities:
 
 Current renderer behavior:
 
-- `Globals` and `Var` are metadata-only and render nothing.
 - `Page` maps to an A4-sized `<article data-template-page>`.
 - `Header` and `Footer` map to semantic page regions.
 - `Section` may render a title.
@@ -348,7 +346,7 @@ Use this checklist.
 Example:
 
 ```html
-<Field label="Interest Rate" path="summary.interest_rate" format="percent" />
+<Field label="Reference Number" path="transactions.0.referenceNumber" format="text" />
 ```
 
 ## Adding Validation Rules
@@ -437,7 +435,7 @@ npm run dev
 
 Then verify `/template` manually:
 
-- valid sample DSL renders header, customer information, transaction table, and summary
+- valid sample DSL renders header, customer information, and transaction table
 - malformed DSL updates diagnostics with line and column references
 - Save and reload restores local draft
 - Reset restores bundled sample

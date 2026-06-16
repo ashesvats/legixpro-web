@@ -98,14 +98,6 @@ export function buildSampleStatementData() {
     ];
 
     return {
-        globals: {
-            bank_name: 'Demo Bank',
-            bank_tagline: 'Your Trust. Our Commitment.',
-            bank_address: '123 Finance Street, Mumbai 400001',
-            bank_phone: '1800-123-4567',
-            bank_email: 'support@demobank.com',
-        },
-        statement_period: '01 Apr 2026 - 30 Apr 2026',
         customer,
         transactions,
     };

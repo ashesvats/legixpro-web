@@ -114,10 +114,15 @@ Current semantic validation includes:
 
 - unknown tags
 - missing required attributes
-- invalid child rules for `Globals` and `Table`
-- duplicate global variable names
+- invalid child rules for `Table`
 - unresolved statically checkable data paths
 - missing top-level `Page`
+
+The statement-template contract is intentionally strict:
+
+- `customer.*`
+- `transactions.0.*`
+- row-local transaction fields inside `Table source="transactions"` and `Each source="transactions"`
 
 The capability manifest in `components/template/editor/dsl/manifest.ts` is the compact source for:
 
@@ -137,7 +142,7 @@ Supported behavior:
 
 - dot-path traversal
 - numeric array indexing
-- local variable lookup for loop context
+- row-local transaction field lookup inside transaction tables and loops
 - formatter pipes
 
 Current formatters:
@@ -160,13 +165,13 @@ Renderer responsibilities:
 - render one preview page per top-level `Page`
 - resolve paths and format values at runtime
 - implement control-flow tags such as `If`, `Each`, and `Table`
-- keep `Globals` and `Var` metadata-only
 
 Current notable behavior:
 
 - `Image` uses `img`, not `next/image`
 - `QR` is a deterministic placeholder, not a real QR encoder
 - `Table` derives cells from child `Column` nodes
+- `Each` exposes the current transaction row as row-local fields while still preserving the named loop binding
 
 ## Editor Integration
 
@@ -189,35 +194,19 @@ Current export behavior:
 - copy a safe subset of computed styles
 - normalize unsupported CSS color functions before export
 
-## Variables Catalog
+## Settings Panel
 
-The editor now exposes a dedicated Variables sidebar tab and an `Insert > Variables` menu with three submenus: `Template`, `Master`, and `Transactions`.
+The editor exposes a Settings sidebar tab for configuring template-level settings that take effect in workflows:
 
-Variable sources are derived from the current DSL and the validated preview snapshot embedded in the template datasource payload.
+- **PDF Password**: Optional password to encrypt generated PDFs. Supports customer variable interpolation (e.g. `{{customer.uid}}`) or a fixed value. Leave empty for no password.
+- **Storage Folder**: Directory path where generated PDFs are saved by the workflow runner. Falls back to the workflow default when empty.
+- **PDF Generation Option**: Quality profile for PDF output. Options: `standard` (balanced), `high-quality` (maximum quality, larger files), `compressed` (smaller files, email-friendly).
 
-- `Template`: collected from `<Globals><Var ... /></Globals>` entries in the current DSL source
-- `Master`: collected from the validated master-field catalog in `__dataSourcePreview.validatedFields.master`
-- `Transactions`: collected from the validated transaction-field catalog in `__dataSourcePreview.validatedFields.transactions`
-
-Current insertion behavior:
-
-- template variables insert their declared path, for example `{{globals.bank_name}}`
-- master variables insert the normalized master root, for example `{{master.account_number}}`
-- transaction variables insert a preview-safe indexed path, for example `{{transactions.0.amount}}`
-
-Placeholder validation now rejects interpolations that are not one of:
-
-- a declared template variable
-- a validated `master.*` field
-- a validated `transactions.*` field
-
-Important limitation:
-
-- transaction row fields inside `<Table>` and `<Each>` remain row-scoped. In those contexts, use the row field path such as `amount` rather than the indexed preview path.
+Settings are stored in the Zustand editor store under `settings` and are persisted with the template draft.
 
 ## Default Draft
 
-New statement templates now start from a blank starter DSL with an empty `<Globals>` block and a single `<Page>`. The richer sample template remains available for DSL fixtures and reference data.
+New statement templates now start from a blank starter DSL with a single `<Page>`. The richer sample template remains available for DSL fixtures and reference data.
 
 ## Extension Rules
 

@@ -4,6 +4,9 @@ import { CustomersTable } from '@/components/customers/CustomersTable';
 import { requireAccessPolicy } from '@/lib/auth';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
 import { SiteHeader } from '@/components/shared/SiteHeader';
+import { Button } from '@/components/ui/button';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { FilterHorizontalIcon } from '@hugeicons/core-free-icons';
 
 type CustomersPageProps = {
     searchParams: Promise<{
@@ -51,7 +54,14 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
         <div className="flex h-full min-h-0 flex-col overflow-hidden">
             <SiteHeader breadcrumbs={[
                 { label: 'Customers', href: '/customers' },
-            ]} />
+            ]} actions={
+                <Button variant="outline" size="sm" asChild>
+                    <a href="/customers/filters">
+                        <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} className="mr-1.5 size-4" />
+                        Manage Filters
+                    </a>
+                </Button>
+            } />
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <aside className="flex h-full w-80 shrink-0 overflow-hidden border-r">

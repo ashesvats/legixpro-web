@@ -11,7 +11,6 @@ export default async function TemplateEditor(props: TemplateEditorProps) {
     const session = await requireAccessPolicy(ACCESS_POLICIES.pages.files);
 
     return <>
-        <AppHeader session={session} />
         <TemplateWorkbench {...props} />
     </>;
 }

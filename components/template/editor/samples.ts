@@ -1,44 +1,30 @@
 import { buildSampleStatementData } from '@/config/template-fields';
 
-export const blankTemplate = `<Globals>
-</Globals>
-
-<Page id="statement-page-1" size="A4" margin="20mm">
+export const blankTemplate = `<Page id="statement-page-1" size="A4" margin="20mm">
   <Section title="Statement Template">
     <Text style="text-base">Start building your statement layout here.</Text>
   </Section>
 </Page>`;
 
-export const sampleTemplate = `<Globals>
-  <Var name="globals.bank_name" type="string" default="Demo Bank" />
-  <Var name="globals.bank_tagline" type="string" />
-  <Var name="globals.bank_address" type="string" />
-  <Var name="globals.bank_phone" type="string" />
-  <Var name="globals.bank_email" type="string" />
-  <Var name="statement_period" type="string" />
-  <Var name="customer" type="object" />
-  <Var name="transactions" type="array" />
-</Globals>
-
-<Page id="statement-page-1" size="A4" margin="20mm">
+export const sampleTemplate = `<Page id="statement-page-1" size="A4" margin="20mm">
   <Header>
     <Row justify="space-between" align="start">
       <Column gap="1">
-        <Text style="text-2xl font-bold text-primary">{{globals.bank_name}}</Text>
-        <Text style="text-sm text-muted">{{globals.bank_tagline}}</Text>
+        <Text style="text-2xl font-bold text-primary">Demo Bank</Text>
+        <Text style="text-sm text-muted">Your Trusted Banking Partner</Text>
       </Column>
       <Column align="end" gap="1">
-        <Text style="text-sm font-semibold">{{globals.bank_name}} Ltd.</Text>
-        <Text style="text-xs text-muted">{{globals.bank_address}}</Text>
-        <Text style="text-xs text-muted">Phone: {{globals.bank_phone}}</Text>
-        <Text style="text-xs text-muted">Email: {{globals.bank_email}}</Text>
+        <Text style="text-sm font-semibold">Demo Bank Ltd.</Text>
+        <Text style="text-xs text-muted">123 Finance Street, Mumbai 400001</Text>
+        <Text style="text-xs text-muted">Phone: +91-22-12345678</Text>
+        <Text style="text-xs text-muted">Email: support@demobank.com</Text>
       </Column>
     </Row>
     <Divider />
   </Header>
 
   <Section title="Account Statement" align="center">
-    <Text style="text-sm text-muted">{{statement_period}}</Text>
+    <Text style="text-sm text-muted">April 2025 – March 2026</Text>
   </Section>
 
   <Section title="Customer Information">

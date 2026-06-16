@@ -5,63 +5,60 @@ import { z } from 'zod';
 import { requireAccessPolicy } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
-import { buildCustomerFilterWhere, parseFilterDateValue } from '@/lib/customers/customer-filter-query';
-import { compileWorkflowDefinition } from '@/lib/workflows/compiler';
+import {
+  buildDefaultWorkflowDraftDefinition,
+  buildDefaultWorkflowDraftGraph,
+  compileWorkflowDefinition,
+  parseWorkflowDraftDefinition,
+  parseWorkflowDraftGraph,
+  workflowGraphToDefinition,
+  type WorkflowCompilerResources,
+} from '@/lib/workflows/compiler';
 import { normalizeEmailTemplateTemplateVariables } from '@/lib/email-templates/variables';
 import { normalizeSmsTemplateVariables } from '@/lib/sms-templates/variables';
-import { workflowDraftGraphSchema } from '@/components/workflows/workflow.schema';
-import type {
-  WorkflowDefinitionStatusView,
-  WorkflowDraftGraphV1,
-  WorkflowTriggerTypeValue,
-} from '@/components/workflows/workflow.types';
 import { Prisma } from '@/lib/generated/prisma/client';
-import type { CustomerFilterDefinition } from '@/components/customers/customer-filters';
-import { summarizeCustomerFilterDefinition } from '@/components/customers/customer-filters';
-import type { TransactionFilterDefinition, TransactionFilterDateCondition } from '@/components/transactions/transaction-filters';
+import {
+  buildCustomerFilterWhere,
+  collectCustomerFilterLabelIds,
+  parseCustomerFilterDefinitionInput,
+  parseFilterDateValue,
+} from '@/lib/customers/customer-filter-query';
+import {
+  summarizeCustomerFilterDefinition,
+  type CustomerFilterDefinition,
+} from '@/components/customers/customer-filters';
 import {
   summarizeTransactionFilterDefinition,
   transactionFilterDefinitionSchema,
-  validateTransactionFilterDefinitionDates,
+  type TransactionFilterDateCondition,
+  type TransactionFilterDefinition,
 } from '@/components/transactions/transaction-filters';
+import type {
+  WorkflowDefinitionStatusView,
+  WorkflowDraftDefinitionV1,
+  WorkflowDraftGraphV1,
+  WorkflowTriggerTypeValue,
+} from '@/components/workflows/workflow.types';
 
 type ActionResponse<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
 
-export type WorkflowAudienceListItem = {
+export type WorkflowFilterOption = {
   id: string;
   name: string;
-  description: string | null;
-  customerFilterId: string;
-  customerFilterName: string;
-  customerFilterSummary: string;
-  transactionFilterId: string | null;
-  transactionFilterName: string | null;
-  transactionFilterSummary: string | null;
+  summary: string;
   customerCount: number;
-  createdAt: Date;
-  updatedAt: Date;
-  createdByName: string;
-  updatedByName: string;
 };
 
-export type WorkflowDocumentDefinitionListItem = {
+export type WorkflowTransactionFilterOption = {
   id: string;
   name: string;
-  description: string | null;
-  statementTemplateId: string;
-  statementTemplateName: string;
-  statementTemplateVersion: number;
-  outputFormat: 'PDF';
-  storageFolderNodeId: string | null;
-  storageFolderName: string | null;
-  filenamePattern: string;
-  linkTtlDays: number;
-  createdAt: Date;
-  updatedAt: Date;
-  createdByName: string;
-  updatedByName: string;
+  customerFilterName: string;
+  customerFilterSummary: string;
+  summary: string;
+  customerCount: number;
+  transactionCount: number;
 };
 
 export type WorkflowTemplateOption = {
@@ -74,6 +71,7 @@ export type WorkflowTemplateOption = {
     label: string;
     type: 'string' | 'url';
   }>;
+  editorHref: string;
 };
 
 export type WorkflowStatementTemplateOption = {
@@ -81,6 +79,7 @@ export type WorkflowStatementTemplateOption = {
   name: string;
   version: number;
   updatedAt: Date;
+  editorHref: string;
 };
 
 export type WorkflowStorageFolderOption = {
@@ -106,36 +105,11 @@ export type WorkflowEditorPayload = {
   description: string;
   status: WorkflowDefinitionStatusView;
   triggerType: WorkflowTriggerTypeValue;
-  draftGraph: WorkflowDraftGraphV1;
+  draftDefinition: WorkflowDraftDefinitionV1;
   compiledDefinition: unknown;
   version: number;
   updatedAt: Date;
 };
-
-const workflowAudienceInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(240).optional(),
-  customerFilterId: z.string().cuid(),
-  transactionFilterId: z.string().cuid().optional().nullable(),
-});
-
-const workflowAudienceUpdateSchema = workflowAudienceInputSchema.extend({
-  audienceId: z.string().cuid(),
-});
-
-const workflowDocumentInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(240).optional(),
-  statementTemplateId: z.string().cuid(),
-  outputFormat: z.literal('PDF').default('PDF'),
-  storageFolderNodeId: z.string().cuid().optional().nullable(),
-  filenamePattern: z.string().trim().min(1).max(120),
-  linkTtlDays: z.coerce.number().int().min(1).max(365).default(30),
-});
-
-const workflowDocumentUpdateSchema = workflowDocumentInputSchema.extend({
-  documentDefinitionId: z.string().cuid(),
-});
 
 const workflowIdSchema = z.object({
   workflowId: z.string().cuid(),
@@ -148,9 +122,7 @@ const createWorkflowSchema = z.object({
 
 const updateWorkflowDraftSchema = z.object({
   workflowId: z.string().cuid(),
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(240).optional(),
-  draftGraph: z.unknown(),
+  draftDefinition: z.unknown(),
   baseVersion: z.number().int().positive(),
 });
 
@@ -181,24 +153,19 @@ function toDisplayUserName(user: { firstName: string | null; lastName: string | 
 }
 
 function parseTransactionFilterDefinitionInput(input: unknown): { ok: true; value: TransactionFilterDefinition } | { ok: false; error: string } {
-  let normalized = input;
+  let normalizedInput = input;
 
   if (typeof input === 'string') {
     try {
-      normalized = JSON.parse(input) as unknown;
+      normalizedInput = JSON.parse(input) as unknown;
     } catch {
       return { ok: false, error: 'Transaction filter definition must be valid JSON.' };
     }
   }
 
-  const parsed = transactionFilterDefinitionSchema.safeParse(normalized);
+  const parsed = transactionFilterDefinitionSchema.safeParse(normalizedInput);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid transaction filter definition.' };
-  }
-
-  const dateError = validateTransactionFilterDefinitionDates(parsed.data);
-  if (dateError) {
-    return { ok: false, error: dateError };
   }
 
   return { ok: true, value: parsed.data };
@@ -218,7 +185,7 @@ function buildTransactionDateWhere(condition: TransactionFilterDateCondition): P
         gte: from,
         lte: to,
       },
-    };
+    } satisfies Prisma.TransactionWhereInput;
   }
 
   const parsed = parseFilterDateValue(condition.value, condition.operator === 'onOrAfter' ? 'start' : 'end');
@@ -228,206 +195,98 @@ function buildTransactionDateWhere(condition: TransactionFilterDateCondition): P
 
   return {
     transactionDate: condition.operator === 'onOrAfter' ? { gte: parsed } : { lte: parsed },
-  };
+  } satisfies Prisma.TransactionWhereInput;
 }
 
-function mergeTransactionWhere(...clauses: Array<Prisma.TransactionWhereInput | undefined>): Prisma.TransactionWhereInput {
-  const filtered = clauses.filter((clause): clause is Prisma.TransactionWhereInput => Boolean(clause));
+function mergeTransactionWhere(
+  ...clauses: Array<Prisma.TransactionWhereInput | undefined>
+): Prisma.TransactionWhereInput {
+  const filteredClauses = clauses.filter((clause): clause is Prisma.TransactionWhereInput => Boolean(clause));
 
-  if (filtered.length === 0) {
+  if (filteredClauses.length === 0) {
     return {};
   }
 
-  if (filtered.length === 1) {
-    return filtered[0];
+  if (filteredClauses.length === 1) {
+    return filteredClauses[0];
   }
 
-  return { AND: filtered };
+  return { AND: filteredClauses };
 }
 
-function buildTransactionFilterWhere(
+function buildWorkflowTransactionFilterWhere(
   customerFilterDefinition: CustomerFilterDefinition,
   transactionFilterDefinition: TransactionFilterDefinition,
-): Prisma.TransactionWhereInput | undefined {
+): Prisma.TransactionWhereInput {
   const customerWhere = buildCustomerFilterWhere(customerFilterDefinition);
-  const transactionWhere = buildTransactionDateWhere(transactionFilterDefinition.transactionDate);
-  const customerRelationWhere = customerWhere ? ({ customer: { is: customerWhere } } satisfies Prisma.TransactionWhereInput) : undefined;
+  const transactionDateWhere = buildTransactionDateWhere(transactionFilterDefinition.transactionDate);
+  const customerRelationWhere = customerWhere
+    ? ({ customer: { is: customerWhere } } satisfies Prisma.TransactionWhereInput)
+    : undefined;
 
-  return mergeTransactionWhere(customerRelationWhere, transactionWhere);
+  return mergeTransactionWhere(customerRelationWhere, transactionDateWhere);
 }
 
-function parseDraftGraph(input: unknown): WorkflowDraftGraphV1 {
-  const parsed = workflowDraftGraphSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message ?? 'Invalid workflow graph.');
+async function loadLabelNameById(definitions: CustomerFilterDefinition[]): Promise<Map<string, string>> {
+  const labelIds = [...new Set(definitions.flatMap((definition) => collectCustomerFilterLabelIds(definition.root)))];
+
+  if (labelIds.length === 0) {
+    return new Map();
   }
 
-  return parsed.data;
+  const labels = await prisma.label.findMany({
+    where: {
+      id: {
+        in: labelIds,
+      },
+    },
+    select: {
+      id: true,
+      name: true,
+    },
+  });
+
+  return new Map(labels.map((label) => [label.id, label.name]));
 }
 
 function toJsonValue<T>(value: T): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
 }
 
-function buildDefaultWorkflowDraftGraph(audienceId: string): WorkflowDraftGraphV1 {
-  return {
-    version: 1,
-    nodes: [
-      {
-        id: 'trigger_manual',
-        type: 'trigger.manual',
-        config: {},
-      },
-      {
-        id: 'audience',
-        type: 'audience.load',
-        config: {
-          audienceId,
-        },
-      },
-    ],
-    edges: [
-      {
-        from: 'trigger_manual',
-        to: 'audience',
-      },
-    ],
-  };
-}
+async function loadCompileResources(draftDefinition: WorkflowDraftDefinitionV1): Promise<WorkflowCompilerResources> {
+  const customerFilterIds = draftDefinition.targeting.customerFilterId ? [draftDefinition.targeting.customerFilterId] : [];
+  const transactionFilterIds = draftDefinition.targeting.transactionFilterId ? [draftDefinition.targeting.transactionFilterId] : [];
+  const statementTemplateIds = draftDefinition.statement?.templateId ? [draftDefinition.statement.templateId] : [];
+  const emailTemplateIds = draftDefinition.messages.filter((message) => message.type === 'email' && message.templateId).map((message) => message.templateId);
+  const smsTemplateIds = draftDefinition.messages.filter((message) => message.type === 'sms' && message.templateId).map((message) => message.templateId);
 
-async function countAudienceCustomers(input: {
-  customerFilterDefinition: CustomerFilterDefinition;
-  transactionFilterDefinition: TransactionFilterDefinition | null;
-}): Promise<number> {
-  if (!input.transactionFilterDefinition) {
-    return prisma.customer.count({
-      where: buildCustomerFilterWhere(input.customerFilterDefinition),
-    });
-  }
-
-  const transactionWhere = buildTransactionFilterWhere(input.customerFilterDefinition, input.transactionFilterDefinition);
-  const rows = await prisma.transaction.findMany({
-    where: transactionWhere,
-    select: {
-      customerUid: true,
-    },
-    distinct: ['customerUid'],
-  });
-
-  return rows.length;
-}
-
-async function loadCompileResources(draftGraph: WorkflowDraftGraphV1) {
-  const audienceIds = new Set<string>();
-  const documentIds = new Set<string>();
-  const emailTemplateIds = new Set<string>();
-  const smsTemplateIds = new Set<string>();
-
-  for (const node of draftGraph.nodes) {
-    if (node.type === 'audience.load') {
-      audienceIds.add(node.config.audienceId);
-    }
-
-    if (node.type === 'document.generate_statement') {
-      documentIds.add(node.config.documentDefinitionId);
-    }
-
-    if (node.type === 'communication.send_email') {
-      emailTemplateIds.add(node.config.emailTemplateId);
-    }
-
-    if (node.type === 'communication.send_sms') {
-      smsTemplateIds.add(node.config.smsTemplateId);
-    }
-  }
-
-  const [audiences, documents, emailTemplates, smsTemplates] = await Promise.all([
-    prisma.workflowAudience.findMany({
-      where: { id: { in: [...audienceIds] } },
-      select: {
-        id: true,
-        name: true,
-        customerFilterId: true,
-        transactionFilterId: true,
-        customerFilter: {
-          select: {
-            definition: true,
-          },
-        },
-        transactionFilter: {
-          select: {
-            definition: true,
-          },
-        },
-      },
+  const [customerFilters, transactionFilters, statementTemplates, emailTemplates, smsTemplates] = await Promise.all([
+    prisma.customerFilter.findMany({
+      where: { id: { in: customerFilterIds } },
+      select: { id: true, name: true, definition: true },
     }),
-    prisma.workflowDocumentDefinition.findMany({
-      where: { id: { in: [...documentIds] } },
-      select: {
-        id: true,
-        name: true,
-        outputFormat: true,
-        filenamePattern: true,
-        linkTtlDays: true,
-        storageFolderNodeId: true,
-        statementTemplate: {
-          select: {
-            id: true,
-            name: true,
-            version: true,
-            status: true,
-            source: true,
-          },
-        },
-      },
+    prisma.transactionFilter.findMany({
+      where: { id: { in: transactionFilterIds } },
+      select: { id: true, name: true, definition: true },
+    }),
+    prisma.template.findMany({
+      where: { id: { in: statementTemplateIds } },
+      select: { id: true, name: true, version: true, status: true, source: true },
     }),
     prisma.emailTemplate.findMany({
-      where: { id: { in: [...emailTemplateIds] } },
-      select: {
-        id: true,
-        name: true,
-        subject: true,
-        mjml: true,
-        variableKeys: true,
-        templateVariables: true,
-      },
+      where: { id: { in: emailTemplateIds } },
+      select: { id: true, name: true, subject: true, mjml: true, variableKeys: true, templateVariables: true },
     }),
     prisma.smsTemplate.findMany({
-      where: { id: { in: [...smsTemplateIds] } },
-      select: {
-        id: true,
-        name: true,
-        body: true,
-        variableKeys: true,
-        templateVariables: true,
-      },
+      where: { id: { in: smsTemplateIds } },
+      select: { id: true, name: true, body: true, variableKeys: true, templateVariables: true },
     }),
   ]);
 
   return {
-    audiences: new Map(audiences.map((audience) => [audience.id, {
-      id: audience.id,
-      name: audience.name,
-      customerFilterId: audience.customerFilterId,
-      customerFilterDefinition: audience.customerFilter.definition,
-      transactionFilterId: audience.transactionFilterId,
-      transactionFilterDefinition: audience.transactionFilter?.definition ?? null,
-    }])),
-    documents: new Map(documents.map((document) => [document.id, {
-      id: document.id,
-      name: document.name,
-      outputFormat: document.outputFormat,
-      filenamePattern: document.filenamePattern,
-      linkTtlDays: document.linkTtlDays,
-      storageFolderNodeId: document.storageFolderNodeId,
-      statementTemplate: {
-        id: document.statementTemplate.id,
-        name: document.statementTemplate.name,
-        version: document.statementTemplate.version,
-        status: document.statementTemplate.status,
-        source: document.statementTemplate.source,
-      },
-    }])),
+    customerFilters: new Map(customerFilters.map((entry) => [entry.id, entry])),
+    transactionFilters: new Map(transactionFilters.map((entry) => [entry.id, entry])),
+    statementTemplates: new Map(statementTemplates.map((entry) => [entry.id, entry])),
     emailTemplates: new Map(emailTemplates.map((template) => [template.id, {
       id: template.id,
       channel: 'email' as const,
@@ -448,322 +307,135 @@ async function loadCompileResources(draftGraph: WorkflowDraftGraphV1) {
   };
 }
 
-export async function listWorkflowAudiences(): Promise<WorkflowAudienceListItem[]> {
-  await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsRead);
-
-  const audiences = await prisma.workflowAudience.findMany({
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      createdAt: true,
-      updatedAt: true,
-      customerFilterId: true,
-      transactionFilterId: true,
-      customerFilter: {
-        select: {
-          name: true,
-          definition: true,
-        },
-      },
-      transactionFilter: {
-        select: {
-          name: true,
-          definition: true,
-        },
-      },
-      createdByUser: {
-        select: {
-          email: true,
-          firstName: true,
-          lastName: true,
-        },
-      },
-      updatedByUser: {
-        select: {
-          email: true,
-          firstName: true,
-          lastName: true,
-        },
-      },
-    },
-    orderBy: [{ updatedAt: 'desc' }],
-  });
-
-  const items = await Promise.all(audiences.map(async (audience) => {
-    const customerFilterDefinition = audience.customerFilter.definition as CustomerFilterDefinition;
-    const transactionFilterDefinitionRaw = audience.transactionFilter?.definition;
-    const parsedTransactionDefinition = transactionFilterDefinitionRaw
-      ? parseTransactionFilterDefinitionInput(transactionFilterDefinitionRaw)
-      : null;
-
-    const transactionFilterDefinition = parsedTransactionDefinition?.ok ? parsedTransactionDefinition.value : null;
-
-    return {
-      id: audience.id,
-      name: audience.name,
-      description: audience.description,
-      customerFilterId: audience.customerFilterId,
-      customerFilterName: audience.customerFilter.name,
-      customerFilterSummary: summarizeCustomerFilterDefinition(customerFilterDefinition),
-      transactionFilterId: audience.transactionFilterId,
-      transactionFilterName: audience.transactionFilter?.name ?? null,
-      transactionFilterSummary: transactionFilterDefinition ? summarizeTransactionFilterDefinition(transactionFilterDefinition) : null,
-      customerCount: await countAudienceCustomers({
-        customerFilterDefinition,
-        transactionFilterDefinition,
-      }),
-      createdAt: audience.createdAt,
-      updatedAt: audience.updatedAt,
-      createdByName: toDisplayUserName(audience.createdByUser),
-      updatedByName: toDisplayUserName(audience.updatedByUser),
-    } satisfies WorkflowAudienceListItem;
-  }));
-
-  return items;
-}
-
-export async function createWorkflowAudience(input: unknown): Promise<ActionResponse<{ id: string }>> {
-  const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
-  const parsed = workflowAudienceInputSchema.safeParse(input);
-
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow audience input.' };
-  }
-
-  const customerFilter = await prisma.customerFilter.findUnique({
-    where: { id: parsed.data.customerFilterId },
-    select: { id: true },
-  });
-
-  if (!customerFilter) {
-    return { success: false, error: 'Selected customer filter was not found.' };
-  }
-
-  if (parsed.data.transactionFilterId) {
-    const transactionFilter = await prisma.transactionFilter.findUnique({
-      where: { id: parsed.data.transactionFilterId },
-      select: { id: true },
-    });
-
-    if (!transactionFilter) {
-      return { success: false, error: 'Selected transaction filter was not found.' };
+function resolveStoredDraftDefinition(workflow: {
+  name: string;
+  description: string | null;
+  draftDefinition: unknown;
+  draftGraph: unknown;
+}): WorkflowDraftDefinitionV1 {
+  if (workflow.draftDefinition) {
+    try {
+      return parseWorkflowDraftDefinition(workflow.draftDefinition);
+    } catch {
+      // Fall through to legacy graph backfill.
     }
   }
 
-  const audience = await prisma.workflowAudience.create({
-    data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
-      customerFilterId: parsed.data.customerFilterId,
-      transactionFilterId: parsed.data.transactionFilterId || null,
-      createdByUserId: session.user.id,
-      updatedByUserId: session.user.id,
-    },
-    select: {
-      id: true,
-    },
+  const draftGraph = parseWorkflowDraftGraph(workflow.draftGraph);
+  return workflowGraphToDefinition(draftGraph, {
+    name: workflow.name,
+    description: workflow.description,
   });
-
-  revalidatePath('/workflows/audiences');
-  revalidatePath('/workflows');
-
-  return { success: true, data: { id: audience.id } };
 }
 
-export async function updateWorkflowAudience(input: unknown): Promise<ActionResponse<{ id: string }>> {
-  const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
-  const parsed = workflowAudienceUpdateSchema.safeParse(input);
-
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow audience update.' };
-  }
-
-  const existing = await prisma.workflowAudience.findUnique({
-    where: { id: parsed.data.audienceId },
-    select: { id: true },
-  });
-
-  if (!existing) {
-    return { success: false, error: 'Workflow audience not found.' };
-  }
-
-  await prisma.workflowAudience.update({
-    where: { id: parsed.data.audienceId },
-    data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
-      customerFilterId: parsed.data.customerFilterId,
-      transactionFilterId: parsed.data.transactionFilterId || null,
-      updatedByUserId: session.user.id,
-    },
-  });
-
-  revalidatePath('/workflows/audiences');
-  revalidatePath('/workflows');
-
-  return { success: true, data: { id: parsed.data.audienceId } };
-}
-
-export async function listWorkflowDocumentDefinitions(): Promise<WorkflowDocumentDefinitionListItem[]> {
+export async function listWorkflowCustomerFilterOptions(): Promise<WorkflowFilterOption[]> {
   await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsRead);
 
-  const items = await prisma.workflowDocumentDefinition.findMany({
+  const filters = await prisma.customerFilter.findMany({
     select: {
       id: true,
       name: true,
-      description: true,
-      outputFormat: true,
-      storageFolderNodeId: true,
-      filenamePattern: true,
-      linkTtlDays: true,
-      createdAt: true,
-      updatedAt: true,
-      statementTemplateId: true,
-      statementTemplate: {
+      definition: true,
+    },
+    orderBy: [{ updatedAt: 'desc' }],
+  });
+
+  const parsedDefinitions = filters.map((filter) => ({
+    id: filter.id,
+    name: filter.name,
+    parsed: parseCustomerFilterDefinitionInput(filter.definition),
+  }));
+  const validDefinitions = parsedDefinitions
+    .filter((entry): entry is typeof entry & { parsed: { ok: true; value: CustomerFilterDefinition } } => entry.parsed.ok)
+    .map((entry) => entry.parsed.value);
+  const labelNameById = await loadLabelNameById(validDefinitions);
+
+  return Promise.all(parsedDefinitions.map(async (filter) => {
+    if (!filter.parsed.ok) {
+      return {
+        id: filter.id,
+        name: filter.name,
+        summary: filter.parsed.error,
+        customerCount: 0,
+      };
+    }
+
+    const where = buildCustomerFilterWhere(filter.parsed.value);
+    const customerCount = await prisma.customer.count({ where });
+
+    return {
+      id: filter.id,
+      name: filter.name,
+      summary: summarizeCustomerFilterDefinition(filter.parsed.value, (labelId) => labelNameById.get(labelId) ?? null),
+      customerCount,
+    };
+  }));
+}
+
+export async function listWorkflowTransactionFilterOptions(): Promise<WorkflowTransactionFilterOption[]> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsRead);
+
+  const filters = await prisma.transactionFilter.findMany({
+    select: {
+      id: true,
+      name: true,
+      definition: true,
+      customerFilter: {
         select: {
+          id: true,
           name: true,
-          version: true,
-        },
-      },
-      storageFolderNode: {
-        select: {
-          name: true,
-        },
-      },
-      createdByUser: {
-        select: {
-          email: true,
-          firstName: true,
-          lastName: true,
-        },
-      },
-      updatedByUser: {
-        select: {
-          email: true,
-          firstName: true,
-          lastName: true,
+          definition: true,
         },
       },
     },
     orderBy: [{ updatedAt: 'desc' }],
   });
 
-  return items.map((item) => ({
-    id: item.id,
-    name: item.name,
-    description: item.description,
-    statementTemplateId: item.statementTemplateId,
-    statementTemplateName: item.statementTemplate.name,
-    statementTemplateVersion: item.statementTemplate.version,
-    outputFormat: item.outputFormat,
-    storageFolderNodeId: item.storageFolderNodeId,
-    storageFolderName: item.storageFolderNode?.name ?? null,
-    filenamePattern: item.filenamePattern,
-    linkTtlDays: item.linkTtlDays,
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-    createdByName: toDisplayUserName(item.createdByUser),
-    updatedByName: toDisplayUserName(item.updatedByUser),
+  const customerDefinitions = filters
+    .map((filter) => parseCustomerFilterDefinitionInput(filter.customerFilter.definition))
+    .filter((entry): entry is { ok: true; value: CustomerFilterDefinition } => entry.ok)
+    .map((entry) => entry.value);
+  const labelNameById = await loadLabelNameById(customerDefinitions);
+
+  return Promise.all(filters.map(async (filter) => {
+    const customerDefinition = parseCustomerFilterDefinitionInput(filter.customerFilter.definition);
+    const transactionDefinition = parseTransactionFilterDefinitionInput(filter.definition);
+
+    if (!customerDefinition.ok || !transactionDefinition.ok) {
+      return {
+        id: filter.id,
+        name: filter.name,
+        customerFilterName: filter.customerFilter.name,
+        customerFilterSummary: customerDefinition.ok ? summarizeCustomerFilterDefinition(customerDefinition.value) : customerDefinition.error,
+        summary: transactionDefinition.ok ? summarizeTransactionFilterDefinition(transactionDefinition.value) : transactionDefinition.error,
+        customerCount: 0,
+        transactionCount: 0,
+      };
+    }
+
+    const customerWhere = buildCustomerFilterWhere(customerDefinition.value);
+    const transactionWhere = buildWorkflowTransactionFilterWhere(customerDefinition.value, transactionDefinition.value);
+    const [customerCount, transactionCount] = await Promise.all([
+      prisma.customer.count({ where: customerWhere }),
+      prisma.transaction.count({ where: transactionWhere }),
+    ]);
+
+    return {
+      id: filter.id,
+      name: filter.name,
+      customerFilterName: filter.customerFilter.name,
+      customerFilterSummary: summarizeCustomerFilterDefinition(customerDefinition.value, (labelId) => labelNameById.get(labelId) ?? null),
+      summary: summarizeTransactionFilterDefinition(transactionDefinition.value),
+      customerCount,
+      transactionCount,
+    };
   }));
-}
-
-export async function createWorkflowDocumentDefinition(input: unknown): Promise<ActionResponse<{ id: string }>> {
-  const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
-  const parsed = workflowDocumentInputSchema.safeParse(input);
-
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow document input.' };
-  }
-
-  const template = await prisma.template.findUnique({
-    where: { id: parsed.data.statementTemplateId },
-    select: {
-      id: true,
-      status: true,
-    },
-  });
-
-  if (!template || template.status !== 'PUBLISHED') {
-    return { success: false, error: 'Workflow documents must use a published statement template.' };
-  }
-
-  const documentDefinition = await prisma.workflowDocumentDefinition.create({
-    data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
-      statementTemplateId: parsed.data.statementTemplateId,
-      outputFormat: parsed.data.outputFormat,
-      storageFolderNodeId: parsed.data.storageFolderNodeId || null,
-      filenamePattern: parsed.data.filenamePattern,
-      linkTtlDays: parsed.data.linkTtlDays,
-      createdByUserId: session.user.id,
-      updatedByUserId: session.user.id,
-    },
-    select: {
-      id: true,
-    },
-  });
-
-  revalidatePath('/workflows/documents');
-  revalidatePath('/workflows');
-
-  return { success: true, data: { id: documentDefinition.id } };
-}
-
-export async function updateWorkflowDocumentDefinition(input: unknown): Promise<ActionResponse<{ id: string }>> {
-  const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
-  const parsed = workflowDocumentUpdateSchema.safeParse(input);
-
-  if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow document update.' };
-  }
-
-  const existing = await prisma.workflowDocumentDefinition.findUnique({
-    where: { id: parsed.data.documentDefinitionId },
-    select: { id: true },
-  });
-
-  if (!existing) {
-    return { success: false, error: 'Workflow document definition not found.' };
-  }
-
-  const template = await prisma.template.findUnique({
-    where: { id: parsed.data.statementTemplateId },
-    select: {
-      id: true,
-      status: true,
-    },
-  });
-
-  if (!template || template.status !== 'PUBLISHED') {
-    return { success: false, error: 'Workflow documents must use a published statement template.' };
-  }
-
-  await prisma.workflowDocumentDefinition.update({
-    where: { id: parsed.data.documentDefinitionId },
-    data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
-      statementTemplateId: parsed.data.statementTemplateId,
-      outputFormat: parsed.data.outputFormat,
-      storageFolderNodeId: parsed.data.storageFolderNodeId || null,
-      filenamePattern: parsed.data.filenamePattern,
-      linkTtlDays: parsed.data.linkTtlDays,
-      updatedByUserId: session.user.id,
-    },
-  });
-
-  revalidatePath('/workflows/documents');
-  revalidatePath('/workflows');
-
-  return { success: true, data: { id: parsed.data.documentDefinitionId } };
 }
 
 export async function listWorkflowStatementTemplateOptions(): Promise<WorkflowStatementTemplateOption[]> {
   await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsRead);
 
-  return prisma.template.findMany({
+  const templates = await prisma.template.findMany({
     where: {
       status: 'PUBLISHED',
     },
@@ -775,6 +447,11 @@ export async function listWorkflowStatementTemplateOptions(): Promise<WorkflowSt
     },
     orderBy: [{ updatedAt: 'desc' }],
   });
+
+  return templates.map((template) => ({
+    ...template,
+    editorHref: `/statement-template/${template.id}/edit`,
+  }));
 }
 
 export async function listWorkflowStorageFolderOptions(): Promise<WorkflowStorageFolderOption[]> {
@@ -815,6 +492,7 @@ export async function listWorkflowEmailTemplateOptions(): Promise<WorkflowTempla
     channel: 'email',
     variableKeys: Array.isArray(template.variableKeys) ? template.variableKeys.filter((entry): entry is string => typeof entry === 'string') : [],
     templateVariables: normalizeEmailTemplateTemplateVariables(template.templateVariables),
+    editorHref: `/email-templates/${template.id}/edit`,
   }));
 }
 
@@ -837,6 +515,7 @@ export async function listWorkflowSmsTemplateOptions(): Promise<WorkflowTemplate
     channel: 'sms',
     variableKeys: Array.isArray(template.variableKeys) ? template.variableKeys.filter((entry): entry is string => typeof entry === 'string') : [],
     templateVariables: normalizeSmsTemplateVariables(template.templateVariables).map(({ key, label, type }) => ({ key, label, type })),
+    editorHref: `/sms-templates/${template.id}/edit`,
   }));
 }
 
@@ -893,6 +572,7 @@ export async function getWorkflowForEditor(input: unknown): Promise<ActionRespon
       description: true,
       status: true,
       triggerType: true,
+      draftDefinition: true,
       draftGraph: true,
       compiledDefinition: true,
       version: true,
@@ -905,7 +585,7 @@ export async function getWorkflowForEditor(input: unknown): Promise<ActionRespon
   }
 
   try {
-    const draftGraph = parseDraftGraph(workflow.draftGraph);
+    const draftDefinition = resolveStoredDraftDefinition(workflow);
     return {
       success: true,
       data: {
@@ -914,14 +594,14 @@ export async function getWorkflowForEditor(input: unknown): Promise<ActionRespon
         description: workflow.description ?? '',
         status: mapWorkflowStatus(workflow.status),
         triggerType: toTriggerTypeValue(workflow.triggerType),
-        draftGraph,
+        draftDefinition,
         compiledDefinition: workflow.compiledDefinition,
         version: workflow.version,
         updatedAt: workflow.updatedAt,
       },
     };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow graph.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow definition.' };
   }
 }
 
@@ -933,27 +613,22 @@ export async function createWorkflow(input: unknown): Promise<ActionResponse<{ i
     return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow input.' };
   }
 
-  const defaultAudience = await prisma.workflowAudience.findFirst({
-    orderBy: [{ updatedAt: 'desc' }],
-    select: {
-      id: true,
-    },
+  const draftDefinition = buildDefaultWorkflowDraftDefinition({
+    name: parsed.data.name,
+    description: parsed.data.description,
   });
-
-  if (!defaultAudience) {
-    return { success: false, error: 'Create at least one workflow audience before creating a workflow.' };
-  }
 
   const workflow = await prisma.workflowDefinition.create({
     data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
+      name: draftDefinition.name,
+      description: draftDefinition.description || null,
       status: 'DRAFT',
       triggerType: 'MANUAL',
       triggerConfig: {
         type: 'manual',
       },
-      draftGraph: toJsonValue(buildDefaultWorkflowDraftGraph(defaultAudience.id)),
+      draftDefinition: toJsonValue(draftDefinition),
+      draftGraph: toJsonValue(buildDefaultWorkflowDraftGraph()),
       compiledDefinition: Prisma.DbNull,
       version: 1,
       createdByUserId: session.user.id,
@@ -969,7 +644,12 @@ export async function createWorkflow(input: unknown): Promise<ActionResponse<{ i
   return { success: true, data: { id: workflow.id } };
 }
 
-export async function updateWorkflowDraft(input: unknown): Promise<ActionResponse<{ id: string; version: number; status: WorkflowDefinitionStatusView }>> {
+export async function updateWorkflowDraft(input: unknown): Promise<ActionResponse<{
+  id: string;
+  version: number;
+  status: WorkflowDefinitionStatusView;
+  validationError: string | null;
+}>> {
   const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
   const parsed = updateWorkflowDraftSchema.safeParse(input);
 
@@ -983,6 +663,7 @@ export async function updateWorkflowDraft(input: unknown): Promise<ActionRespons
       id: true,
       version: true,
       status: true,
+      draftGraph: true,
     },
   });
 
@@ -994,41 +675,36 @@ export async function updateWorkflowDraft(input: unknown): Promise<ActionRespons
     return { success: false, error: 'Workflow version changed on the server. Reload and try again.' };
   }
 
-  let draftGraph: WorkflowDraftGraphV1;
+  let draftDefinition: WorkflowDraftDefinitionV1;
   try {
-    draftGraph = parseDraftGraph(parsed.data.draftGraph);
+    draftDefinition = parseWorkflowDraftDefinition(parsed.data.draftDefinition);
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow graph.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow definition.' };
   }
 
-  const compilePreviewResources = await loadCompileResources(draftGraph);
+  let compiledDraftGraph: WorkflowDraftGraphV1 | null = null;
+  let validationError: string | null = null;
 
   try {
-    compileWorkflowDefinition({
-      draftGraph: toJsonValue(draftGraph),
-      resources: compilePreviewResources,
+    const resources = await loadCompileResources(draftDefinition);
+    const compileResult = await compileWorkflowDefinition({
+      draftDefinition,
+      resources,
     });
+    compiledDraftGraph = compileResult.draftGraph;
   } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unable to validate workflow graph.',
-    };
+    validationError = error instanceof Error ? error.message : 'Workflow validation failed.';
   }
-
-  const triggerNode = draftGraph.nodes.find((node) => node.type === 'trigger.manual' || node.type === 'trigger.schedule');
-  const triggerType = triggerNode?.type === 'trigger.schedule' ? 'SCHEDULE' : 'MANUAL';
-  const triggerConfig = triggerNode?.type === 'trigger.schedule'
-    ? { type: 'schedule', schedule: triggerNode.config }
-    : { type: 'manual' };
 
   const updated = await prisma.workflowDefinition.update({
     where: { id: parsed.data.workflowId },
     data: {
-      name: parsed.data.name,
-      description: parsed.data.description?.trim() || null,
-      draftGraph,
-      triggerType,
-      triggerConfig: toJsonValue(triggerConfig),
+      name: draftDefinition.name,
+      description: draftDefinition.description || null,
+      draftDefinition: toJsonValue(draftDefinition),
+      draftGraph: toJsonValue(compiledDraftGraph ?? existing.draftGraph),
+      triggerType: draftDefinition.trigger.type === 'schedule' ? 'SCHEDULE' : 'MANUAL',
+      triggerConfig: toJsonValue(draftDefinition.trigger),
       status: 'DRAFT',
       compiledDefinition: Prisma.DbNull,
       submittedAt: null,
@@ -1053,6 +729,7 @@ export async function updateWorkflowDraft(input: unknown): Promise<ActionRespons
       id: updated.id,
       version: updated.version,
       status: mapWorkflowStatus(updated.status),
+      validationError,
     },
   };
 }
@@ -1070,6 +747,9 @@ export async function submitWorkflowForApproval(input: unknown): Promise<ActionR
     select: {
       id: true,
       status: true,
+      name: true,
+      description: true,
+      draftDefinition: true,
       draftGraph: true,
     },
   });
@@ -1082,18 +762,18 @@ export async function submitWorkflowForApproval(input: unknown): Promise<ActionR
     return { success: false, error: 'Only draft workflows can be submitted for approval.' };
   }
 
-  let draftGraph: WorkflowDraftGraphV1;
+  let draftDefinition: WorkflowDraftDefinitionV1;
   try {
-    draftGraph = parseDraftGraph(existing.draftGraph);
+    draftDefinition = resolveStoredDraftDefinition(existing);
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow graph.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow definition.' };
   }
 
-  const resources = await loadCompileResources(draftGraph);
+  const resources = await loadCompileResources(draftDefinition);
 
   try {
     compileWorkflowDefinition({
-      draftGraph,
+      draftDefinition,
       resources,
     });
   } catch (error) {
@@ -1128,6 +808,9 @@ export async function approveAndActivateWorkflow(input: unknown): Promise<Action
     select: {
       id: true,
       status: true,
+      name: true,
+      description: true,
+      draftDefinition: true,
       draftGraph: true,
     },
   });
@@ -1140,18 +823,18 @@ export async function approveAndActivateWorkflow(input: unknown): Promise<Action
     return { success: false, error: 'Only workflows pending approval can be activated.' };
   }
 
-  let draftGraph: WorkflowDraftGraphV1;
+  let draftDefinition: WorkflowDraftDefinitionV1;
   try {
-    draftGraph = parseDraftGraph(existing.draftGraph);
+    draftDefinition = resolveStoredDraftDefinition(existing);
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow graph.' };
+    return { success: false, error: error instanceof Error ? error.message : 'Invalid workflow definition.' };
   }
 
-  const resources = await loadCompileResources(draftGraph);
+  const resources = await loadCompileResources(draftDefinition);
 
   try {
     const compileResult = compileWorkflowDefinition({
-      draftGraph,
+      draftDefinition,
       resources,
     });
 
@@ -1159,6 +842,8 @@ export async function approveAndActivateWorkflow(input: unknown): Promise<Action
       where: { id: parsed.data.workflowId },
       data: {
         status: 'ACTIVE',
+        draftDefinition: toJsonValue(compileResult.draftDefinition),
+        draftGraph: toJsonValue(compileResult.draftGraph),
         triggerType: compileResult.triggerType,
         triggerConfig: toJsonValue(compileResult.triggerConfig),
         compiledDefinition: toJsonValue(compileResult.compiledDefinition),

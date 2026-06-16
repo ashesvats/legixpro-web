@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { TemplateStatusView } from "@/app/actions/template_actions";
-import type { DslAst } from "@/components/template/editor/dsl/types";
+import type { DslAst, DslNode } from "@/components/template/editor/dsl/types";
 import { buildPipeline } from "@/components/template/editor/template-workbench.pipeline";
 import type { PipelineState } from "@/components/template/editor/template-workbench.pipeline";
 import type { SearchMode, SidebarTabId, VersionSlot } from "@/components/template/editor/template-workbench.types";
@@ -10,6 +10,14 @@ type EditorMode = "edit" | "review";
 type EditorDraft = {
     source: string;
     dataSource: string;
+};
+
+export type PdfOption = "standard" | "high-quality" | "compressed";
+
+export type TemplateSettings = {
+    pdfPassword: string;
+    storageFolder: string;
+    pdfOption: PdfOption;
 };
 
 type TemplateEditorStoreInit = {
@@ -40,6 +48,8 @@ export type TemplateEditorStoreState = {
     cursorPosition: { line: number; column: number };
     pipeline: PipelineState;
     lastGoodAst: DslAst;
+    settings: TemplateSettings;
+    selectedNode: DslNode | null;
 
     initialize: (payload: TemplateEditorStoreInit) => void;
     setMode: (mode: EditorMode) => void;
@@ -62,6 +72,8 @@ export type TemplateEditorStoreState = {
     setDraft: (updater: (draft: EditorDraft) => EditorDraft) => void;
     setSource: (source: string) => void;
     setPipeline: (pipeline: PipelineState) => void;
+    setSettings: (settings: Partial<TemplateSettings>) => void;
+    setSelectedNode: (node: DslNode | null) => void;
 };
 
 const initialSource = "";
@@ -89,6 +101,8 @@ const initialState = {
     cursorPosition: { line: 1, column: 1 },
     pipeline: initialPipeline,
     lastGoodAst: initialPipeline.ast,
+    settings: { pdfPassword: "", storageFolder: "", pdfOption: "standard" as const },
+    selectedNode: null,
 };
 
 export const useTemplateEditorStore = create<TemplateEditorStoreState>((set) => ({
@@ -142,4 +156,10 @@ export const useTemplateEditorStore = create<TemplateEditorStoreState>((set) => 
                 ? state.lastGoodAst
                 : pipeline.ast,
         })),
+
+    setSettings: (partial) =>
+        set((state) => ({
+            settings: { ...state.settings, ...partial },
+        })),
+    setSelectedNode: (selectedNode) => set({ selectedNode }),
 }));

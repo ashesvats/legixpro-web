@@ -5,8 +5,6 @@ import type { Diagnostic, DslAst, DslNode, DslNodeType, ParseResult, ParserEngin
 
 const nodeTypes = new Set<DslNodeType>([
   "Root",
-  "Globals",
-  "Var",
   "Page",
   "Header",
   "Footer",

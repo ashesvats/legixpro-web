@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { formatValue, interpolateText, isTruthy, resolvePath } from "../dsl/evaluate";
 import type { DslAst, DslNode, DslTextNode, StatementData } from "../dsl/types";
+import { useTemplateEditorStore } from "@/stores/templateEditorStore";
 
 type RendererProps = {
   ast: DslAst;
@@ -87,22 +88,35 @@ function TextFragment({ node, context }: { node: DslTextNode; context: RenderCon
 }
 
 function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext }) {
-  if (node.type === "Globals" || node.type === "Var") {
-    return null;
-  }
+  const { selectedNode, setSelectedNode, isEditing } = useTemplateEditorStore();
+  const isSelected = selectedNode?.loc.offset === node.loc.offset;
+
+  const selectionClass = cn(
+    isEditing && "cursor-pointer transition-all hover:outline hover:outline-1 hover:outline-blue-500 hover:outline-offset-2",
+    isEditing && isSelected && "outline outline-2 outline-blue-600 outline-offset-2 z-10"
+  );
+
+  const clickProps = isEditing
+    ? {
+        onClick: (e: React.MouseEvent) => {
+          e.stopPropagation();
+          setSelectedNode(node);
+        },
+      }
+    : {};
 
   if (node.type === "Header") {
-    return <header className="flex flex-col gap-5">{renderChildren(node, context)}</header>;
+    return <header className={cn("flex flex-col gap-5", selectionClass)} {...clickProps}>{renderChildren(node, context)}</header>;
   }
 
   if (node.type === "Footer") {
-    return <footer className="mt-auto flex flex-col gap-4 pt-8">{renderChildren(node, context)}</footer>;
+    return <footer className={cn("mt-auto flex flex-col gap-4 pt-8", selectionClass)} {...clickProps}>{renderChildren(node, context)}</footer>;
   }
 
   if (node.type === "Section") {
     const align = attr(node, "align");
     return (
-      <section className={cn("flex flex-col gap-3", align === "center" && "items-center text-center")}>
+      <section className={cn("flex flex-col gap-3", align === "center" && "items-center text-center", selectionClass)} {...clickProps}>
         {attr(node, "title") ? (
           <h2 className="w-full border-b border-blue-500 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-blue-700">
             {attr(node, "title")}
@@ -124,8 +138,10 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
           justify === "center" && "justify-center",
           align === "start" && "items-start",
           align === "end" && "items-end",
-          align === "center" && "items-center"
+          align === "center" && "items-center",
+          selectionClass
         )}
+        {...clickProps}
       >
         {renderChildren(node, context)}
       </div>
@@ -138,8 +154,10 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
         className={cn(
           "flex min-w-0 flex-1 flex-col",
           gapClass[attr(node, "gap") ?? ""] ?? "gap-1",
-          attr(node, "align") === "end" && "items-end text-right"
+          attr(node, "align") === "end" && "items-end text-right",
+          selectionClass
         )}
+        {...clickProps}
       >
         {renderChildren(node, context)}
       </div>
@@ -148,20 +166,20 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
 
   if (node.type === "Grid") {
     const cols = attr(node, "cols") === "3" ? "grid-cols-3" : "grid-cols-2";
-    return <div className={cn("grid", cols, gapClass[attr(node, "gap") ?? ""] ?? "gap-3")}>{renderChildren(node, context)}</div>;
+    return <div className={cn("grid", cols, gapClass[attr(node, "gap") ?? ""] ?? "gap-3", selectionClass)} {...clickProps}>{renderChildren(node, context)}</div>;
   }
 
   if (node.type === "Divider") {
-    return <div className="h-px w-full bg-blue-700" />;
+    return <div className={cn("h-px w-full bg-blue-700", selectionClass)} {...clickProps} />;
   }
 
   if (node.type === "Text") {
-    return <p className={cn("leading-snug", classFromStyle(attr(node, "style")))}>{renderTextChildren(node, context)}</p>;
+    return <p className={cn("leading-snug", classFromStyle(attr(node, "style")), selectionClass)} {...clickProps}>{renderTextChildren(node, context)}</p>;
   }
 
   if (node.type === "Field") {
     return (
-      <div className="grid grid-cols-[96px_1fr] gap-3 text-[10px] leading-snug">
+      <div className={cn("grid grid-cols-[96px_1fr] gap-3 text-[10px] leading-snug", selectionClass)} {...clickProps}>
         <span className="text-slate-500">{attr(node, "label")}</span>
         <span className="font-medium text-slate-950">{formatValue(resolvePath(attr(node, "path"), context), attr(node, "format"))}</span>
       </div>
@@ -174,8 +192,10 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
       <div
         className={cn(
           "flex items-center justify-between gap-3 text-[10px]",
-          emphasized && "rounded-md bg-blue-100 p-4 text-center"
+          emphasized && "rounded-md bg-blue-100 p-4 text-center",
+          selectionClass
         )}
+        {...clickProps}
       >
         <span className={cn("text-slate-500", emphasized && "w-full text-blue-700")}>{attr(node, "label")}</span>
         <strong className={cn("text-slate-950", emphasized && "w-full text-xl text-blue-700")}>
@@ -190,7 +210,7 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
     const columns = node.children.filter((child): child is DslNode => "children" in child && child.type === "Column");
 
     return (
-      <table className="w-full border-collapse text-[9px]">
+      <table className={cn("w-full border-collapse text-[9px]", selectionClass)} {...clickProps}>
         <thead>
           <tr className="bg-blue-700 text-left text-white">
             {columns.map((column) => (
@@ -228,7 +248,19 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
 
     return Array.isArray(rows)
       ? rows.map((row, index) => (
-          <div key={index}>{renderChildren(node, { ...context, locals: { ...context.locals, [localName]: row, index } })}</div>
+          <div
+            key={index}
+          >
+            {renderChildren(node, {
+              ...context,
+              locals: {
+                ...context.locals,
+                ...(row && typeof row === "object" && !Array.isArray(row) ? row as Record<string, unknown> : {}),
+                [localName]: row,
+                index,
+              },
+            })}
+          </div>
         ))
       : null;
   }
@@ -236,7 +268,7 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
   if (node.type === "QR") {
     const value = formatValue(resolvePath(attr(node, "value"), context));
     return (
-      <div aria-label={`QR payload: ${value}`} className="grid size-16 grid-cols-5 grid-rows-5 gap-px bg-white p-1 ring-1 ring-slate-300">
+      <div aria-label={`QR payload: ${value}`} className={cn("grid size-16 grid-cols-5 grid-rows-5 gap-px bg-white p-1 ring-1 ring-slate-300", selectionClass)} {...clickProps}>
         {Array.from({ length: 25 }).map((_, index) => (
           <span key={index} className={cn((value.charCodeAt(index % value.length) + index) % 3 ? "bg-slate-950" : "bg-white")} />
         ))}
@@ -247,7 +279,7 @@ function NodeRenderer({ node, context }: { node: DslNode; context: RenderContext
   if (node.type === "Image") {
     // DSL templates may point at data URLs or backend-hosted logos not present in Next image config.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img alt={attr(node, "alt") ?? ""} className="max-h-20 max-w-40 object-contain" src={attr(node, "src")} />;
+    return <img alt={attr(node, "alt") ?? ""} className={cn("max-h-20 max-w-40 object-contain", selectionClass)} src={attr(node, "src")} {...clickProps} />;
   }
 
   return <>{renderChildren(node, context)}</>;
@@ -262,19 +294,32 @@ const widthStyle = (width?: string): CSSProperties | undefined => {
 };
 
 export function AstRenderer({ ast, data, previewRef }: RendererProps) {
+  const { selectedNode, setSelectedNode, isEditing } = useTemplateEditorStore();
   const pages = ast.children.filter((child): child is DslNode => "children" in child && child.type === "Page");
 
   return (
     <div ref={previewRef} className="flex flex-col items-center gap-8 py-8">
-      {pages.map((page) => (
-        <article
-          key={attr(page, "id") ?? page.loc.offset}
-          data-template-page
-          className="flex min-h-[1123px] w-[794px] flex-col gap-6 bg-white p-[58px] text-slate-950 shadow-lg ring-1 ring-slate-200"
-        >
-          {renderChildren(page, { data })}
-        </article>
-      ))}
+      {pages.map((page) => {
+        const isSelected = selectedNode?.loc.offset === page.loc.offset;
+        return (
+          <article
+            key={attr(page, "id") ?? page.loc.offset}
+            data-template-page
+            className={cn(
+              "flex min-h-[1123px] w-[794px] flex-col gap-6 bg-white p-[58px] text-slate-950 shadow-lg ring-1 ring-slate-200",
+              isEditing && "cursor-pointer transition-all hover:outline hover:outline-1 hover:outline-blue-500 hover:outline-offset-2",
+              isEditing && isSelected && "outline outline-2 outline-blue-600 outline-offset-2 z-10"
+            )}
+            onClick={(e) => {
+              if (!isEditing) return;
+              e.stopPropagation();
+              setSelectedNode(page);
+            }}
+          >
+            {renderChildren(page, { data })}
+          </article>
+        );
+      })}
     </div>
   );
 }

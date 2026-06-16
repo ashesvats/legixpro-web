@@ -1,7 +1,7 @@
 "use client";
 
 import { HugeiconsIcon } from "@hugeicons/react";
-import { CodeIcon, Database01Icon } from "@hugeicons/core-free-icons";
+import { Database01Icon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { TemplateVariableSection } from "./template-workbench.variables";
@@ -17,22 +17,22 @@ export function TemplateVariablesPanel({ sections, isEditing, onInsertVariable }
         <section className="flex h-full flex-col overflow-hidden bg-muted/20">
             <div className="border-b bg-background px-6 py-5">
                 <div className="flex items-center gap-2 text-sm font-medium text-primary">
-                    <HugeiconsIcon icon={CodeIcon} />
+                    <HugeiconsIcon icon={Database01Icon} />
                     Variables Catalog
                 </div>
-                <h2 className="mt-2 text-xl font-semibold text-foreground">Template And Data Source Variables</h2>
+                <h2 className="mt-2 text-xl font-semibold text-foreground">Data Source Variables</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Template variables come from the Globals block. Master and transaction entries come from the validated preview snapshot generated from the active data source configuration.
+                    Customer and transaction entries come from the validated preview snapshot generated from the active data source configuration.
                 </p>
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-                <div className="grid gap-6 xl:grid-cols-3">
+                <div className="grid gap-6 xl:grid-cols-2">
                     {sections.map((section) => (
                         <div key={section.id} className="flex min-h-0 flex-col rounded-2xl border bg-background shadow-xs">
                             <div className="border-b px-4 py-4">
                                 <div className="flex items-center gap-2">
-                                    <HugeiconsIcon icon={section.id === "template" ? CodeIcon : Database01Icon} />
+                                    <HugeiconsIcon icon={Database01Icon} />
                                     <h3 className="text-sm font-semibold text-foreground">{section.label}</h3>
                                     <Badge variant="secondary" className="ml-auto">{section.items.length}</Badge>
                                 </div>

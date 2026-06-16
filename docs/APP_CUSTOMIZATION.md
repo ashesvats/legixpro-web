@@ -48,6 +48,7 @@ When onboarding a new bank deployment:
 3. Implement the bank-specific CSV importer that populates `Customer` and `Transaction`.
 4. Ship sample CSVs and a regenerated `scripts/generate-customers-import-csv.ts` if the layout changes.
 5. Update statement templates through the template editor; reference variables only by their `customer.*` / `transactions.0.*` paths.
+   Inside `Table source="transactions"` and `Each source="transactions"`, use row-local transaction fields such as `description` and `referenceNumber`.
 
 ## What Stays Inside the Application
 

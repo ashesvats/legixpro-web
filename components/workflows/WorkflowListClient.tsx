@@ -20,7 +20,6 @@ import {
 
 type WorkflowListClientProps = {
   workflows: WorkflowListItem[];
-  hasAudiences: boolean;
 };
 
 const statusLabelMap = {
@@ -37,7 +36,7 @@ const statusVariantMap = {
   archived: 'outline',
 } as const satisfies Record<WorkflowListItem['status'], 'secondary' | 'outline' | 'default'>;
 
-export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClientProps) {
+export function WorkflowListClient({ workflows }: WorkflowListClientProps) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -46,7 +45,7 @@ export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClie
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!hasAudiences || isCreating) {
+    if (isCreating) {
       return;
     }
 
@@ -72,7 +71,7 @@ export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClie
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-foreground">Workflows</h1>
         <p className="text-sm text-muted-foreground">
-          Compose reusable audiences, statement documents, and communication templates into workflow definitions.
+          Author reusable statement workflows in a guided wizard or JSON mode.
         </p>
       </div>
 
@@ -81,7 +80,7 @@ export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClie
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-medium">Create Workflow</h2>
             <p className="text-xs text-muted-foreground">
-              Start a new draft workflow. Create at least one workflow audience first.
+              Start a new draft workflow with manual trigger defaults.
             </p>
           </div>
 
@@ -96,16 +95,10 @@ export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClie
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Optional description"
             />
-            <Button type="submit" disabled={!hasAudiences || isCreating}>
+            <Button type="submit" disabled={isCreating}>
               {isCreating ? 'Creating...' : 'Create Workflow'}
             </Button>
           </div>
-
-          {!hasAudiences ? (
-            <p className="text-sm text-amber-600">
-              Create a workflow audience in <Link href="/workflows/audiences" className="underline">Workflow Audiences</Link> before creating a workflow.
-            </p>
-          ) : null}
         </div>
       </form>
 
@@ -126,7 +119,7 @@ export function WorkflowListClient({ workflows, hasAudiences }: WorkflowListClie
             {workflows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                  No workflows yet. Create the first one to begin composing a reusable flow.
+                  No workflows yet. Create the first one to start a guided workflow draft.
                 </TableCell>
               </TableRow>
             ) : null}

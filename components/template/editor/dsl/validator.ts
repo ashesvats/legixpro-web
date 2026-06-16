@@ -1,10 +1,9 @@
+import { customerFields, transactionFields } from "@/config/template-fields";
 import { resolvePath } from "./evaluate";
 import { createDiagnostic } from "./source";
 import type { Diagnostic, DslAst, DslInterpolationNode, DslNode, StatementData } from "./types";
 
 export const knownTags = new Set([
-  "Globals",
-  "Var",
   "Page",
   "Header",
   "Footer",
@@ -24,7 +23,6 @@ export const knownTags = new Set([
 ]);
 
 export const requiredAttrs: Record<string, string[]> = {
-  Var: ["name", "type"],
   Page: ["id"],
   Field: ["label", "path"],
   SummaryItem: ["label", "path"],
@@ -36,9 +34,13 @@ export const requiredAttrs: Record<string, string[]> = {
 };
 
 export const childRules: Record<string, Set<string>> = {
-  Globals: new Set(["Var"]),
   Table: new Set(["Column"]),
 };
+
+type ValidationScope = "root" | "transaction-row" | "table-row";
+
+const customerFieldKeys = new Set<string>(customerFields.map((field) => field.key));
+const transactionFieldKeys = new Set<string>(transactionFields.map((field) => field.key));
 
 const getAttr = (node: DslNode, name: string): string | undefined => {
   const value = node.attrs[name];
@@ -66,88 +68,110 @@ const pushDiagnostic = (
 
 const parseFilterlessPath = (value: string) => value.split("|")[0]?.trim() ?? "";
 
-const getObjectFieldNames = (value: unknown) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return [];
+const getPathGuidance = (scope: ValidationScope, attrName?: string) => {
+  if (attrName === "source") {
+    return 'Use "transactions" as the source.';
   }
 
-  return Object.keys(value);
+  if (scope === "table-row") {
+    return "Use a transaction row field such as description or transactionDate.";
+  }
+
+  if (scope === "transaction-row") {
+    return "Use customer.* or transactions.0.* fields, or a transaction row field such as description.";
+  }
+
+  return "Use customer.* or transactions.0.* fields.";
 };
 
-const isAllowedPlaceholderPath = (
-  path: string,
-  data: StatementData,
-  templateVariables: Set<string>,
-  rowFields: Set<string>,
-) => {
+const getFirstTransaction = (data: StatementData): StatementData => {
+  const firstTransaction = Array.isArray(data.transactions) ? data.transactions[0] : undefined;
+
+  if (firstTransaction && typeof firstTransaction === "object" && !Array.isArray(firstTransaction)) {
+    return firstTransaction as StatementData;
+  }
+
+  return {};
+};
+
+const getValidationContext = (scope: ValidationScope, data: StatementData) => {
+  const row = getFirstTransaction(data);
+
+  if (scope === "table-row") {
+    return { data: row };
+  }
+
+  if (scope === "transaction-row") {
+    return { data, locals: row };
+  }
+
+  return { data };
+};
+
+const isAllowedDataPath = (path: string, scope: ValidationScope, attrName?: string) => {
   if (!path) {
     return false;
   }
 
-  if (templateVariables.has(path)) {
-    return true;
+  if (attrName === "source") {
+    return path === "transactions";
   }
 
-  const [root, second, third] = path.split(".");
-  const masterFields = new Set([
-    ...getObjectFieldNames(data.master),
-    ...getObjectFieldNames(data.customer),
-  ]);
-  const firstTransaction = Array.isArray(data.transactions) ? data.transactions[0] : undefined;
-  const transactionFields = new Set(getObjectFieldNames(firstTransaction));
-
-  if ((root === "master" || root === "customer") && Boolean(second)) {
-    return masterFields.has(second);
+  if ((scope === "transaction-row" || scope === "table-row") && !path.includes(".")) {
+    return transactionFieldKeys.has(path);
   }
 
-  if (root === "transactions" && /^\d+$/.test(second ?? "") && Boolean(third)) {
-    return transactionFields.has(third);
+  const [root, second, third, fourth] = path.split(".");
+
+  if (root === "customer" && Boolean(second) && !third) {
+    return customerFieldKeys.has(second);
   }
 
-  if (!path.includes(".")) {
-    return rowFields.has(path);
+  if (root === "transactions" && /^\d+$/.test(second ?? "") && Boolean(third) && !fourth) {
+    return transactionFieldKeys.has(third);
   }
 
   return false;
 };
 
+const getNodeScope = (
+  node: DslNode,
+  parent: DslNode | undefined,
+  inheritedScope: ValidationScope,
+): ValidationScope => {
+  if (parent?.type === "Table" && node.type === "Column" && getAttr(parent, "source") === "transactions") {
+    return "table-row";
+  }
+
+  return inheritedScope;
+};
+
 const validateInterpolation = (
   child: DslInterpolationNode,
-  parent: DslNode,
+  scope: ValidationScope,
   data: StatementData,
   diagnostics: Diagnostic[],
-  templateVariables: Set<string>,
-  rowFields: Set<string>,
 ) => {
   const path = parseFilterlessPath(child.expression);
+
   if (!path) {
-    pushDiagnostic(diagnostics, child, "Interpolation must reference a template, master, or transactions variable.", "VALIDATOR_INVALID_PLACEHOLDER");
+    pushDiagnostic(diagnostics, child, "Interpolation must reference a statement data variable.", "VALIDATOR_INVALID_PLACEHOLDER");
     return;
   }
 
-  if (!isAllowedPlaceholderPath(path, data, templateVariables, rowFields)) {
+  if (!isAllowedDataPath(path, scope)) {
     pushDiagnostic(
       diagnostics,
       child,
-      `Invalid placeholder "${path}". Use a declared template variable, master.* field, or transactions.* field.`,
+      `Invalid placeholder "${path}". ${getPathGuidance(scope)}`,
       "VALIDATOR_INVALID_PLACEHOLDER"
     );
     return;
   }
 
-  const validationData = getValidationData(parent, undefined, data);
-  if (resolvePath(path, { data: validationData }) === undefined && !templateVariables.has(path) && !rowFields.has(path)) {
+  if (resolvePath(path, getValidationContext(scope, data)) === undefined) {
     pushDiagnostic(diagnostics, child, `Unresolved data path "${path}"`, "VALIDATOR_UNRESOLVED_DATA_PATH");
   }
-};
-
-const getRowFields = (node: DslNode, parent: DslNode | undefined, data: StatementData) => {
-  const validationData = getValidationData(node, parent, data);
-  if (!validationData || typeof validationData !== "object" || Array.isArray(validationData)) {
-    return new Set<string>();
-  }
-
-  return new Set(Object.keys(validationData));
 };
 
 const visit = (
@@ -155,8 +179,10 @@ const visit = (
   data: StatementData,
   diagnostics: Diagnostic[],
   parent?: DslNode,
-  globals = new Set<string>()
+  inheritedScope: ValidationScope = "root",
 ) => {
+  const scope = getNodeScope(node, parent, inheritedScope);
+
   if (node.type !== "Root" && !knownTags.has(node.type)) {
     pushDiagnostic(diagnostics, node, `Unknown tag <${node.type}>`, "VALIDATOR_UNKNOWN_TAG");
   }
@@ -173,54 +199,45 @@ const visit = (
     pushDiagnostic(diagnostics, node, `<${node.type}> is not valid inside <${parent.type}>`, "VALIDATOR_INVALID_CHILD");
   }
 
-  if (node.type === "Var") {
-    const name = getAttr(node, "name");
-    if (name) {
-      if (globals.has(name)) {
-        pushDiagnostic(diagnostics, node, `Duplicate global var "${name}"`, "VALIDATOR_DUPLICATE_GLOBAL");
-      }
-      globals.add(name);
-    }
-  }
-
   for (const pathAttr of ["path", "source", "test", "value"]) {
     const path = getAttr(node, pathAttr);
     if (!path || path.includes("{{") || path.startsWith("http") || path.startsWith("data:")) {
       continue;
     }
 
-    const validationData = getValidationData(node, parent, data);
+    const normalizedPath = path.split("|")[0].trim();
 
-    if (resolvePath(path.split("|")[0].trim(), { data: validationData }) === undefined) {
+    if (!isAllowedDataPath(normalizedPath, scope, pathAttr)) {
+      pushDiagnostic(
+        diagnostics,
+        node,
+        `Invalid data path "${path}". ${getPathGuidance(scope, pathAttr)}`,
+        "VALIDATOR_INVALID_PLACEHOLDER"
+      );
+      continue;
+    }
+
+    if (resolvePath(normalizedPath, getValidationContext(scope, data)) === undefined) {
       pushDiagnostic(diagnostics, node, `Unresolved data path "${path}"`, "VALIDATOR_UNRESOLVED_DATA_PATH");
     }
   }
 
-  const rowFields = getRowFields(node, parent, data);
-
   for (const child of node.children) {
     if (child.type === "Interpolation") {
-      validateInterpolation(child, node, data, diagnostics, globals, rowFields);
+      validateInterpolation(child, scope, data, diagnostics);
     }
   }
+
+  const nextScope =
+    node.type === "Each" && getAttr(node, "source") === "transactions"
+      ? "transaction-row"
+      : inheritedScope;
 
   for (const child of node.children) {
     if ("children" in child) {
-      visit(child, data, diagnostics, node, globals);
+      visit(child, data, diagnostics, node, nextScope);
     }
   }
-};
-
-const getValidationData = (node: DslNode, parent: DslNode | undefined, data: StatementData): StatementData => {
-  if (parent?.type === "Table" && node.type === "Column") {
-    const rows = resolvePath(getAttr(parent, "source"), { data });
-
-    if (Array.isArray(rows) && rows[0] && typeof rows[0] === "object") {
-      return rows[0] as StatementData;
-    }
-  }
-
-  return data;
 };
 
 export function validateAst(ast: DslAst, data: StatementData): Diagnostic[] {

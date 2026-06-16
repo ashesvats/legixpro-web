@@ -30,17 +30,17 @@ assert.ok(
   "Malformed closing tag should report a coded mismatch"
 );
 
-const selfClosing = assertParity('<Page id="p"><Field label="Name" path="master.name" /></Page>');
+const selfClosing = assertParity('<Page id="p"><Field label="Name" path="customer.fullName" /></Page>');
 const field = selfClosing.lezer.ast.children[0];
 assert.ok("children" in field);
 assert.deepEqual(field.children[0], {
   type: "Field",
-  attrs: { label: "Name", path: "master.name" },
+  attrs: { label: "Name", path: "customer.fullName" },
   loc: { line: 1, column: 14, offset: 13 },
   children: [],
 });
 
-const interpolation = assertParity("<Page id=\"p\">Hello {{ master.name }}</Page>");
+const interpolation = assertParity("<Page id=\"p\">Hello {{ customer.fullName }}</Page>");
 assert.ok("children" in interpolation.lezer.ast.children[0]);
 assert.equal(interpolation.lezer.ast.children[0].children[1].type, "Interpolation");
 
@@ -49,6 +49,21 @@ const invalidPlaceholderDiagnostics = validateAst(invalidPlaceholder.ast, sample
 assert.ok(
   invalidPlaceholderDiagnostics.some((diagnostic) => diagnostic.code === 'VALIDATOR_INVALID_PLACEHOLDER'),
   'Unknown placeholder roots should report an invalid placeholder diagnostic'
+);
+
+const eachRowScope = parseDsl('<Page id="p"><Each source="transactions"><Text>{{ description }}</Text></Each></Page>', 'lezer');
+const eachRowScopeDiagnostics = validateAst(eachRowScope.ast, sampleData);
+assert.equal(
+  eachRowScopeDiagnostics.length,
+  0,
+  'Transaction loops should allow row-local transaction fields'
+);
+
+const adHocRoot = parseDsl('<Page id="p"><Text>{{ statement_period }}</Text></Page>', 'lezer');
+const adHocRootDiagnostics = validateAst(adHocRoot.ast, sampleData);
+assert.ok(
+  adHocRootDiagnostics.some((diagnostic) => diagnostic.code === 'VALIDATOR_INVALID_PLACEHOLDER'),
+  'Ad hoc root-level placeholders should be rejected by the statement contract'
 );
 
 const startedAt = performance.now();

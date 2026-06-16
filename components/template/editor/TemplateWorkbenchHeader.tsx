@@ -14,6 +14,9 @@ import {
     MoreHorizontalIcon,
     PencilEdit02Icon,
     PlayIcon,
+    ComponentIcon,
+    Settings01Icon,
+    AiChat01Icon,
 } from "@hugeicons/core-free-icons";
 import type { TemplateStatusView } from "@/app/actions/template_actions";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +33,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { statusLabelMap } from "./template-workbench.constants";
 import type { VersionOption, VersionSlot } from "./template-workbench.types";
 import { useRouter } from "next/navigation";
@@ -83,38 +87,55 @@ export function TemplateWorkbenchHeader({
 }: TemplateWorkbenchHeaderProps) {
     const router = useRouter();
     return (
-        <section className="flex shrink-0 items-start justify-between gap-4 border-b bg-background px-5 py-4">
-            <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2">
-                    <Button variant="outline" size="lg" onClick={() => {
-                        router.back();
-                    }}>
-                        <HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" size={128} />
-                    </Button>
-                    <h1 className="truncate text-2xl font-semibold tracking-normal">{templateName}</h1>
-                    <Button variant="link" size="icon" aria-label="Rename template" >
-                        <HugeiconsIcon icon={PencilEdit02Icon} />
-                    </Button>
-                    <Select value={effectiveSelectedVersionSlot} onValueChange={(value) => onVersionSlotChange(value as VersionSlot)}>
-                        <SelectTrigger className="h-9 w-32 bg-background text-xs">
-                            <SelectValue placeholder="Select version" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {versionOptions.map((option) => (
-                                <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-
-                    {/* <span>{statusMessage}</span> */}
-
-
-                </div>
+        <section className="flex shrink-0 items-center justify-between gap-4 border-b bg-background px-5 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+                <Button variant="outline" size="lg" onClick={() => {
+                    router.back();
+                }}>
+                    <HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" size={128} />
+                </Button>
+                <h1 className="truncate text-2xl font-semibold tracking-normal">{templateName}</h1>
+                <Button variant="link" size="icon" aria-label="Rename template" >
+                    <HugeiconsIcon icon={PencilEdit02Icon} />
+                </Button>
+                <Select value={effectiveSelectedVersionSlot} onValueChange={(value) => onVersionSlotChange(value as VersionSlot)}>
+                    <SelectTrigger className="h-9 w-32 bg-background text-xs">
+                        <SelectValue placeholder="Select version" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {versionOptions.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </div>
+
+            <TabsList variant="line" className="bg-transparent h-9 border-b-0 p-0 gap-1 shrink-0">
+                <TabsTrigger
+                    value="template"
+                    className="px-4 py-2 text-xs gap-2 rounded-md h-9 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                >
+                    <HugeiconsIcon icon={ComponentIcon} />
+                    Template
+                </TabsTrigger>
+                <TabsTrigger
+                    value="assistant"
+                    className="px-4 py-2 text-xs gap-2 rounded-md h-9 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                >
+                    <HugeiconsIcon icon={AiChat01Icon} />
+                    AI Assistant
+                </TabsTrigger>
+                <TabsTrigger
+                    value="settings"
+                    className="px-4 py-2 text-xs gap-2 rounded-md h-9 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+                >
+                    <HugeiconsIcon icon={Settings01Icon} />
+                    Settings
+                </TabsTrigger>
+            </TabsList>
+
             <div className="flex shrink-0 items-center gap-2">
                 <Button variant="outline" size="sm" onClick={onRefreshPreview}>
                     <HugeiconsIcon icon={PlayIcon} data-icon="inline-start" />Preview

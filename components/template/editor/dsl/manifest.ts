@@ -1,7 +1,6 @@
 import { childRules, knownTags, requiredAttrs } from "./validator";
 
 const optionalAttrs: Record<string, string[]> = {
-  Var: ["default"],
   Page: ["size", "margin"],
   Section: ["title", "align"],
   Row: ["justify", "align", "gap"],
