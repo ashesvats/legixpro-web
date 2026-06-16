@@ -15,7 +15,6 @@ enum NotificationType {
   SECURITY
   USER_MANAGEMENT
   TEMPLATE
-  WORKFLOW
   BANKING
 }
 
@@ -38,18 +37,6 @@ enum TemplateStatus {
   PENDING_APPROVAL
   PUBLISHED
   ARCHIVED
-}
-
-enum WorkflowDefinitionStatus {
-  DRAFT
-  PENDING_APPROVAL
-  ACTIVE
-  ARCHIVED
-}
-
-enum WorkflowTriggerType {
-  MANUAL
-  SCHEDULE
 }
 
 enum FileNodeType {
@@ -94,8 +81,6 @@ model User {
   updatedCustomerFilters     CustomerFilter[]      @relation("CustomerFilterUpdatedBy")
   createdTransactionFilters  TransactionFilter[]   @relation("TransactionFilterCreatedBy")
   updatedTransactionFilters  TransactionFilter[]   @relation("TransactionFilterUpdatedBy")
-  createdWorkflowDefinitions WorkflowDefinition[]  @relation("WorkflowDefinitionCreatedBy")
-  updatedWorkflowDefinitions WorkflowDefinition[]  @relation("WorkflowDefinitionUpdatedBy")
   uploadedFileNodes          FileNode[]            @relation("FileUploadedBy")
   fileAccessRules            FileNodeAccessRule[]  @relation("FileAccessRuleUser")
   fileAccessAudits           FileNodeAccessAudit[] @relation("FileAccessAuditUser")
@@ -427,32 +412,4 @@ model UserActivityLog {
   @@index([targetUserId])
   @@index([entityType, entityId])
   @@index([createdAt])
-}
-
-model WorkflowDefinition {
-  id                 String                   @id @default(cuid())
-  name               String
-  description        String?
-  status             WorkflowDefinitionStatus @default(DRAFT)
-  triggerType        WorkflowTriggerType
-  triggerConfig      Json
-  draftDefinition    Json?
-  draftGraph         Json
-  compiledDefinition Json?
-  version            Int                      @default(1)
-  submittedAt        DateTime?
-  approvedAt         DateTime?
-  activatedAt        DateTime?
-  createdByUserId    String
-  updatedByUserId    String
-  createdByUser      User                     @relation("WorkflowDefinitionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  updatedByUser      User                     @relation("WorkflowDefinitionUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
-
-  @@index([status])
-  @@index([triggerType])
-  @@index([updatedAt])
-  @@index([createdByUserId])
-  @@index([updatedByUserId])
 }

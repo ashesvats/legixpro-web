@@ -38,7 +38,7 @@ Use this as the minimum database shape to understand template behavior. Do not t
 | `labels` | JSON array of searchable labels/tags used to classify templates |
 | `source` | Template DSL source |
 | `dataSource` | Sample JSON used for preview and validation |
-| `status` | Workflow state: `DRAFT`, `PENDING_APPROVAL`, `PUBLISHED`, `ARCHIVED` |
+| `status` | Template lifecycle state: `DRAFT`, `PENDING_APPROVAL`, `PUBLISHED`, `ARCHIVED` |
 | `version` | Monotonic version number |
 | `approvalRequestedAt` | Set when a draft is submitted for approval |
 | `approvedAt` | Set when a pending template is approved |
@@ -73,14 +73,14 @@ Bank-specific CSV ingestion (column variants, date formats, file layouts) is own
 
 - New templates start at version `1` in `DRAFT`.
 - Saving a changed draft increments `version` by `1`.
-- Saving resets workflow markers and returns the template to `DRAFT`.
+- Saving resets approval markers and returns the template to `DRAFT`.
 - The editor presents the current version and, when the current version is not a draft, a `next draft` slot for the next editable revision.
 
 Practical rule: if you are generating template changes, assume every successful save produces a new draft version.
 
-### Approval Workflow
+### Approval Lifecycle
 
-Current workflow states:
+Current template states:
 
 - `draft`
 - `pending_approval`

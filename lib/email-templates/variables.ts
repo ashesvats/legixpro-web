@@ -52,7 +52,7 @@ export const EMAIL_TEMPLATE_VARIABLES: EmailTemplateVariableDefinition[] = [
   {
     key: 'customer.uid',
     label: 'Business UID',
-    description: 'Unique customer or account identifier used by imports and workflows.',
+    description: 'Unique customer or account identifier used by imports and communication templates.',
     example: 'CUST-100245',
   },
   {

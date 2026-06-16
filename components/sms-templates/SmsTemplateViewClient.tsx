@@ -25,7 +25,7 @@ export function SmsTemplateViewClient({ template }: SmsTemplateViewClientProps) 
                 <div className="space-y-2">
                     <h1 className="font-heading text-3xl font-medium text-foreground">{template.name}</h1>
                     <p className="max-w-3xl text-sm text-muted-foreground">
-                        Review the current SMS message, variable mapping, and rendered output before routing it into delivery workflows.
+                        Review the current SMS message, variable mapping, and rendered output before handing it off for delivery.
                     </p>
                 </div>
                 <Button asChild>

@@ -40,22 +40,6 @@
         "description": "Approve templates for publishing."
     },
     {
-        "name": "workflows:view",
-        "description": "View workflow definitions and states."
-    },
-    {
-        "name": "workflows:initiate",
-        "description": "Initiate business workflows."
-    },
-    {
-        "name": "workflows:manage",
-        "description": "Manage workflow definitions and execution rules."
-    },
-    {
-        "name": "workflows:approve",
-        "description": "Approve workflow steps that require checker review."
-    },
-    {
         "name": "accounts:view",
         "description": "View assigned banking accounts."
     },

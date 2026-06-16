@@ -90,7 +90,7 @@ export function TemplateListClient({ templates }: TemplateListClientProps) {
                 <div>
                     <h1 className="text-2xl font-semibold text-foreground">Statement Templates</h1>
                     <p className="text-sm text-muted-foreground">
-                        Create and manage banking statement templates with approval workflow.
+                        Create and manage banking statement templates with an approval lifecycle.
                     </p>
                 </div>
 

@@ -54,7 +54,7 @@ When onboarding a new bank deployment:
 
 - DSL parsing, validation, rendering (`components/template/editor/*`)
 - Sample data generation (`buildSampleStatementData`)
-- Statement workflow (`app/actions/template_actions.ts`)
+- Statement template lifecycle (`app/actions/template_actions.ts`)
 - RBAC, auth, storage, files, communication channels
 
 ## Related Documentation

@@ -30,7 +30,7 @@ The editor is intentionally split into three layers:
 
 - `dsl/`: source text to tokens, AST, diagnostics, manifest, normalization, and expression helpers
 - `renderer/`: AST to React preview pages
-- `editor/`: UI orchestration, CodeMirror integration, version workflow wiring, and PDF export helpers
+- `editor/`: UI orchestration, CodeMirror integration, version lifecycle wiring, and PDF export helpers
 
 Preserve these boundaries:
 
@@ -196,10 +196,10 @@ Current export behavior:
 
 ## Settings Panel
 
-The editor exposes a Settings sidebar tab for configuring template-level settings that take effect in workflows:
+The editor exposes a Settings sidebar tab for configuring template-level settings for generated statement output:
 
 - **PDF Password**: Optional password to encrypt generated PDFs. Supports customer variable interpolation (e.g. `{{customer.uid}}`) or a fixed value. Leave empty for no password.
-- **Storage Folder**: Directory path where generated PDFs are saved by the workflow runner. Falls back to the workflow default when empty.
+- **Storage Folder**: Directory path where generated PDFs are saved when statements are exported or delivered by downstream processes.
 - **PDF Generation Option**: Quality profile for PDF output. Options: `standard` (balanced), `high-quality` (maximum quality, larger files), `compressed` (smaller files, email-friendly).
 
 Settings are stored in the Zustand editor store under `settings` and are persisted with the template draft.

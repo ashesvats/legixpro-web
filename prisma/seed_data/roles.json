@@ -13,10 +13,6 @@
       "templates:update",
       "templates:manage",
       "templates:approve",
-      "workflows:view",
-      "workflows:initiate",
-      "workflows:manage",
-      "workflows:approve",
       "accounts:view",
       "accounts:view:all",
       "transactions:view",
@@ -56,30 +52,18 @@
   },
   {
     "name": "template-manager",
-    "description": "Manages template authoring and publishing workflows.",
+    "description": "Manages template authoring and publishing.",
     "permissions": [
       "templates:view",
       "templates:create",
       "templates:update",
       "templates:manage",
       "templates:approve",
-      "workflows:view",
       "notifications:view",
       "files:view",
       "files:upload",
       "files:download",
       "customers:view"
-    ]
-  },
-  {
-    "name": "workflow-manager",
-    "description": "Owns workflow configuration and approval lifecycle management.",
-    "permissions": [
-      "workflows:view",
-      "workflows:initiate",
-      "workflows:manage",
-      "workflows:approve",
-      "notifications:view"
     ]
   },
   {
@@ -89,20 +73,17 @@
       "accounts:view",
       "transactions:view",
       "transactions:create",
-      "workflows:initiate",
       "notifications:view",
       "customers:view"
     ]
   },
   {
     "name": "banking-checker",
-    "description": "Reviews and approves banking transactions and workflow steps.",
+    "description": "Reviews and approves banking transactions.",
     "permissions": [
       "accounts:view",
       "transactions:view",
       "banking:transactions:approve",
-      "workflows:view",
-      "workflows:approve",
       "notifications:view",
       "customers:view"
     ]

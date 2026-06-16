@@ -12,8 +12,7 @@
     "generate:customers-csv": "tsx scripts/generate-customers-import-csv.ts",
     "prisma:seed": "tsx prisma/seed.ts",
     "dsl:generate-parser": "lezer-generator components/template/editor/dsl/lezer/template.grammar -o components/template/editor/dsl/lezer/parser.js",
-    "dsl:test": "tsx components/template/editor/dsl/fixtures.test.ts",
-    "workflow:test": "tsx scripts/test-workflows.ts"
+    "dsl:test": "tsx components/template/editor/dsl/fixtures.test.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.3",

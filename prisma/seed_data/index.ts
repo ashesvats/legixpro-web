@@ -30,7 +30,7 @@ export type SeedNotification = {
   userEmail: string;
   title: string;
   message: string;
-  type: "SYSTEM" | "SECURITY" | "USER_MANAGEMENT" | "TEMPLATE" | "WORKFLOW" | "BANKING";
+  type: "SYSTEM" | "SECURITY" | "USER_MANAGEMENT" | "TEMPLATE" | "BANKING";
   channel: "IN_APP" | "EMAIL" | "SMS" | "PUSH";
   status: "PENDING" | "SENT" | "DELIVERED" | "FAILED";
   metadata?: Record<string, unknown>;

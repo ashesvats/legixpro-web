@@ -23,7 +23,6 @@ import {
   LayoutTable01Icon,
   File01Icon,
   TransactionIcon,
-  Flowchart01Icon,
 } from "@hugeicons/core-free-icons"
 
 // This is sample data.
@@ -99,14 +98,6 @@ const data = {
       icon: (
         <HugeiconsIcon icon={File01Icon} strokeWidth={2} />
       ),
-    },
-    {
-      title: "Workflows",
-      icon: (
-        <HugeiconsIcon icon={Flowchart01Icon} strokeWidth={2} />
-      ),
-      url: "/workflows",
-
     },
     {
       title: "Communication Templates",

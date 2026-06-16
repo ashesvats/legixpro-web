@@ -29,7 +29,7 @@ export function TemplateSettingsPanel({ settings, isEditing, onSettingsChange }:
                 </div>
                 <h2 className="mt-2 text-xl font-semibold text-foreground">Template Settings</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Configure PDF password, storage location, and PDF generation options. These settings take effect when the template is used in a workflow.
+                    Configure PDF password, storage location, and PDF generation options for statement output and export flows.
                 </p>
             </div>
 
@@ -81,7 +81,7 @@ export function TemplateSettingsPanel({ settings, isEditing, onSettingsChange }:
                                 <div>
                                     <h3 className="text-sm font-semibold text-foreground">Storage Folder</h3>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        Directory path where generated PDFs will be saved. This is used by the workflow runner when generating statements.
+                                        Directory path where generated PDFs will be saved when statements are generated or exported.
                                     </p>
                                 </div>
                                 <div className="grid gap-2">
@@ -98,7 +98,7 @@ export function TemplateSettingsPanel({ settings, isEditing, onSettingsChange }:
                                             PDFs will be saved to: <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{settings.storageFolder}</code>
                                         </p>
                                     ) : (
-                                        <p className="text-xs text-muted-foreground">No folder specified — the workflow default will be used.</p>
+                                        <p className="text-xs text-muted-foreground">No folder specified yet.</p>
                                     )}
                                 </div>
                             </div>

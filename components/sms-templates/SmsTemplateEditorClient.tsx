@@ -146,7 +146,7 @@ export function SmsTemplateEditorClient({
                 <div className="min-w-0 space-y-2">
                     <h1 className="font-heading text-3xl font-medium text-foreground">Edit SMS Template</h1>
                     <p className="max-w-3xl text-sm text-muted-foreground">
-                        Refine message copy, manage variable mapping, and verify the rendered SMS before publishing it into workflows.
+                        Refine message copy, manage variable mapping, and verify the rendered SMS before saving it for reuse.
                     </p>
                 </div>
                 <Button type="button" disabled={isPending} onClick={handleSave}>

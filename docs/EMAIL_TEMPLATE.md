@@ -107,7 +107,7 @@ It returns:
 - compiled `html`
 - detected `variableKeys`
 
-This is the intended method to reuse later when wiring Nodemailer in workflow execution.
+This is the intended method to reuse later when wiring Nodemailer into outbound delivery flows.
 
 ## UI Surface
 

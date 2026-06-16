@@ -9,7 +9,7 @@ User management in LedgixPro controls who can access the platform, what actions 
 - Authentication uses database-backed sessions and a secure `sessionId` cookie.
 - Authorization uses role-based permission assignment.
 - A user can have multiple roles, and effective access is the union of granted permissions.
-- Permissions are organized around users, templates, workflows, and banking operations.
+- Permissions are organized around users, templates, files, customers, and banking operations.
 
 ## User Lifecycle
 

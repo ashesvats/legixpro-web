@@ -40,7 +40,6 @@ Examples:
 - users:manage
 - reports:export
 - templates:manage
-- workflows:manage
 - banking:transactions:approve
 
 ## Session Lifecycle
@@ -120,8 +119,6 @@ Protected path prefixes currently:
 - /dashboard
 - /accounts
 - /transactions
-- /workflows
-
 Behavior:
 - If sessionId cookie is missing, request is redirected to /login.
 - Middleware performs only coarse auth gate; RBAC remains server-side in actions.
@@ -189,21 +186,6 @@ Seeded role coverage:
 - `admin` and `user-admin` can fully manage customers.
 - `banking-operations` can view, import, and update customer records.
 - `template-manager`, `banking-maker`, and `banking-checker` can view customer records.
-
-## Workflow Module Permissions
-
-The workflow module uses the same page-level and action-level RBAC helpers as the rest of the app.
-
-- Page and read access: `workflows:view`, `workflows:manage`, or `workflows:approve`
-- Draft create and edit: `workflows:manage`
-- Activation and approval: `workflows:approve`
-
-Current workflow surfaces:
-
-- `/workflows`
-- `/workflows/audiences`
-- `/workflows/documents`
-- `/workflows/[id]/edit`
 
 ## Change Checklist
 

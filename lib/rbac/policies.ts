@@ -28,9 +28,6 @@ export const ACCESS_POLICIES = {
     customers: {
       anyPermissions: ['customers:view', 'customers:manage'],
     },
-    workflows: {
-      anyPermissions: ['workflows:view', 'workflows:manage', 'workflows:approve'],
-    },
   },
   actions: {
     usersRead: {
@@ -89,15 +86,6 @@ export const ACCESS_POLICIES = {
     },
     filesPermissions: {
       anyPermissions: ['files:permissions', 'files:manage'],
-    },
-    workflowsRead: {
-      anyPermissions: ['workflows:view', 'workflows:manage', 'workflows:approve'],
-    },
-    workflowsWrite: {
-      anyPermissions: ['workflows:manage'],
-    },
-    workflowsApprove: {
-      anyPermissions: ['workflows:approve'],
     },
   },
 } as const satisfies {

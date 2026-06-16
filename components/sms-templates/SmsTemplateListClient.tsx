@@ -51,7 +51,7 @@ export function SmsTemplateListClient({ templates }: SmsTemplateListClientProps)
                         {templates.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={6} className="h-36 text-center text-muted-foreground">
-                                    No SMS templates yet. Create one to define workflow-ready text content and variable mapping.
+                                    No SMS templates yet. Create one to define reusable text content and variable mapping.
                                 </TableCell>
                             </TableRow>
                         ) : (

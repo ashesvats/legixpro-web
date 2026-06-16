@@ -265,8 +265,8 @@ Current behavior:
 
 - Template metadata and draft content are stored in the `Template` table.
 - The editor route is dynamic: `/template/[id]/edit?v={version}`.
-- `updateTemplateDraft` saves source/data, increments version, and resets workflow state to `DRAFT`.
-- Workflow transitions are explicit:
+- `updateTemplateDraft` saves source/data, increments version, and resets template status to `DRAFT`.
+- Template transitions are explicit:
   - `requestTemplateApproval`: `DRAFT` -> `PENDING_APPROVAL`
   - `approveTemplate`: `PENDING_APPROVAL` -> `PUBLISHED`
 

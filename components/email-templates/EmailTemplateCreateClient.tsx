@@ -172,7 +172,7 @@ export function EmailTemplateCreateClient({
                         </Button>
                     </div>
                     <p className="max-w-3xl text-sm text-muted-foreground">
-                        Design MJML email markup and manage customer or template-level variables for workflow delivery.
+                        Design MJML email markup and manage customer or template-level variables for outbound delivery.
                     </p>
                 </div>
 

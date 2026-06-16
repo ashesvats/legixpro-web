@@ -38,7 +38,7 @@ const WHATSAPP_LIBRARY_TEMPLATES: WhatsAppLibraryTemplate[] = [
         language: 'en_US',
         status: 'Approved',
         body: 'Hi {{1}}, your monthly statement for account {{2}} is ready. Download it here: {{3}}',
-        description: 'Used for scheduled statement delivery workflows after monthly statement generation is complete.',
+        description: 'Used for scheduled statement delivery after monthly statement generation is complete.',
         updatedAt: new Date('2026-05-15T10:15:00.000Z'),
         updatedBy: 'Operations Team',
         templateVariables: [
