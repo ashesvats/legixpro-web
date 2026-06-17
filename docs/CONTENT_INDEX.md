@@ -13,6 +13,7 @@
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |
 | `docs/TEMPLATE_EDITOR.md` | Template editor internals, AST, parser pipeline, rendering integration |
+| `docs/STATEMENT_TEMPLATE_EDITOR_REFACTOR.md` | Target refactor design for statement templates as layout, data contract, audience mapping, and workflow-ready metadata |
 | `docs/TEMPLATE_EDITOR_ADVANCE.md` | Advanced DSL or editor-extension work such as new tags, formatters, parser changes |
 | `docs/COMPONENT_ATTRIBUTES_EDITOR.md` | Detailed plan and implementation guide for component selection and the visual attributes editor UI |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |

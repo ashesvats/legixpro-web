@@ -19,12 +19,15 @@ type TemplateEditorPreviewPaneProps = {
 
 export function TemplateEditorPreviewPane({ source, zoom, ast, data, previewRef, onZoomChange }: TemplateEditorPreviewPaneProps) {
     return (
-        <section className="flex min-h-0 flex-col overflow-hidden border-l bg-muted/30">
+        <section className="flex min-h-0 flex-col overflow-hidden border-l bg-muted/20">
             <div className="flex h-12 shrink-0 items-center justify-between border-b bg-background px-4">
-                <span className="text-sm font-semibold">Preview</span>
+                <div>
+                    <span className="text-sm font-semibold">Preview</span>
+                    <p className="text-[11px] text-muted-foreground">Live statement output</p>
+                </div>
                 <div className="flex items-center gap-2">
                     <Select value={zoom} onValueChange={onZoomChange}>
-                        <SelectTrigger className="h-8 w-24 text-xs">
+                        <SelectTrigger className="h-8 w-24 rounded-full text-xs">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -35,15 +38,15 @@ export function TemplateEditorPreviewPane({ source, zoom, ast, data, previewRef,
                             ))}
                         </SelectContent>
                     </Select>
-                    <Button variant="ghost" size="icon" aria-label="Fullscreen preview">
+                    <Button variant="ghost" size="icon" className="rounded-full" aria-label="Fullscreen preview">
                         <HugeiconsIcon icon={FullscreenIcon} />
                     </Button>
-                    <Button variant="ghost" size="icon" aria-label="Preview options">
+                    <Button variant="ghost" size="icon" className="rounded-full" aria-label="Preview options">
                         <HugeiconsIcon icon={MoreHorizontalIcon} />
                     </Button>
                 </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-auto p-6">
+            <div className="min-h-0 flex-1 overflow-auto bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.08),_transparent_38%),linear-gradient(to_bottom,_rgba(248,250,252,0.98),_rgba(241,245,249,0.6))] p-6">
                 {source.trim() ? (
                     <div style={{ transform: `scale(${Number(zoom) / 100})`, transformOrigin: "top center" }}>
                         <AstRenderer ast={ast} data={data} previewRef={previewRef} />

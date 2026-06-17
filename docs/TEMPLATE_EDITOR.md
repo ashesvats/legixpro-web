@@ -17,6 +17,8 @@ Use this document when changing:
 
 For authoring templates, see `docs/TEMPLATE.md`.
 
+For the target editor redesign and richer template-definition model planned for the next refactor, see `docs/STATEMENT_TEMPLATE_EDITOR_REFACTOR.md`.
+
 ## Entry Points
 
 - route: `app/template/page.tsx`
@@ -42,13 +44,15 @@ Preserve these boundaries:
 
 Current runtime flow:
 
-1. `TemplateEditor.tsx` owns `draft.source` and `draft.dataSource`.
-2. Sample JSON is parsed by `parseJsonData()`.
-3. DSL source is parsed by `parseDsl()`.
-4. `validateAst(ast, data)` adds semantic diagnostics.
-5. When there are no template errors, `lastGoodAst` is updated.
-6. `AstRenderer` renders the current AST or falls back to `lastGoodAst` if the current source is invalid.
-7. PDF export clones the preview DOM and exports rendered pages only.
+1. `TemplateEditor.tsx` owns `draft.definition`.
+2. `definition.presentation.dsl` and `definition.preview.sampleData` are mirrored into the pipeline inputs.
+3. Sample JSON is parsed by `parseJsonData()`.
+4. DSL source is parsed by `parseDsl()`.
+5. `validateAst(ast, data)` adds semantic layout diagnostics.
+6. `validateStatementTemplateDefinition()` adds section-aware checks for data contract, audience, runtime, and workflow metadata.
+7. When there are no layout errors, `lastGoodAst` is updated.
+8. `AstRenderer` renders the current AST or falls back to `lastGoodAst` if the current source is invalid.
+9. PDF export clones the preview DOM and exports rendered pages only.
 
 Important behavior:
 
@@ -185,6 +189,7 @@ Current editor details:
 - inline diagnostics are adapted from template diagnostics by offset
 - the editor API exposes source, AST, diagnostics, syntax tree, edits, formatting, completions, and snapshot metadata
 - completions and metadata are derived from the template capability manifest
+- template persistence is now centered on `statement-template-definition.ts`, with `source` and `dataSource` kept as compatibility mirrors
 
 PDF export helper: `components/template/editor/editor/pdf-export.ts`.
 
@@ -194,19 +199,22 @@ Current export behavior:
 - copy a safe subset of computed styles
 - normalize unsupported CSS color functions before export
 
-## Settings Panel
+## Structured Sections
 
-The editor exposes a Settings sidebar tab for configuring template-level settings for generated statement output:
+The statement editor is now organized into these sections:
 
-- **PDF Password**: Optional password to encrypt generated PDFs. Supports customer variable interpolation (e.g. `{{customer.uid}}`) or a fixed value. Leave empty for no password.
-- **Storage Folder**: Directory path where generated PDFs are saved when statements are exported or delivered by downstream processes.
-- **PDF Generation Option**: Quality profile for PDF output. Options: `standard` (balanced), `high-quality` (maximum quality, larger files), `compressed` (smaller files, email-friendly).
+- `Layout`
+- `Data Contract` — detected customer and transaction fields are derived from DSL references, with optional advanced overrides for extra required fields
+- `Audience` — saved filter references and filter requirements for statement execution
+- `Runtime`
+- `Workflow Compatibility`
+- `Preview & Validation`
 
-Settings are stored in the Zustand editor store under `settings` and are persisted with the template draft.
+Runtime settings that previously lived in client-only state now live in `definition.runtime`.
 
 ## Default Draft
 
-New statement templates now start from a blank starter DSL with a single `<Page>`. The richer sample template remains available for DSL fixtures and reference data.
+New statement templates now start from a blank starter DSL with a single `<Page>`, wrapped in a structured definition. The richer sample template remains available for DSL fixtures and reference data.
 
 ## Extension Rules
 

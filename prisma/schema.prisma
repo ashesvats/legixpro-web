@@ -90,6 +90,7 @@ model Template {
   id                  String         @id @default(cuid())
   name                String
   labels              Json
+  definition          Json?
   source              String
   dataSource          String
   status              TemplateStatus @default(DRAFT)

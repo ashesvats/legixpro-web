@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ComponentInspector } from "./editor/ComponentInspector";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -15,16 +14,12 @@ import {
     InsertRowIcon,
     LayoutTable01Icon,
     LineIcon,
-    MoreHorizontalIcon,
     ParagraphSpacingIcon,
     QrCodeIcon,
-    Redo03Icon,
     Search01Icon,
-    SearchReplaceIcon,
-    TextIcon,
-    Undo03Icon,
-    ValidationIcon,
     Settings01Icon,
+    TextIcon,
+    ValidationIcon,
 } from "@hugeicons/core-free-icons";
 import {
     approveTemplate,
@@ -33,13 +28,6 @@ import {
     type TemplateStatusView,
 } from "@/app/actions/template_actions";
 import { Button } from "@/components/ui/button";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
     Menubar,
@@ -48,6 +36,10 @@ import {
     MenubarLabel,
     MenubarMenu,
     MenubarSeparator,
+    MenubarShortcut,
+    MenubarSub,
+    MenubarSubContent,
+    MenubarSubTrigger,
     MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -55,60 +47,85 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AuthSession } from "@/lib/auth.types";
 import { cn } from "@/lib/utils";
 import { useTemplateEditorStore } from "@/stores/templateEditorStore";
+import { AudiencePanel, DataContractPanel, RuntimePanel, ValidationPanel, WorkflowCompatibilityPanel } from "./StructuredTemplatePanels";
 import { TemplateEditorPreviewPane } from "./TemplateEditorPreviewPane";
-import { TemplateEditorSidebarTabs } from "./TemplateEditorSidebarTabs";
-import { TemplateSidebarTabPanel } from "./TemplateSidebarTabPanel";
-import { TemplateSettingsPanel } from "./TemplateSettingsPanel";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
-import { sidebarTabDescriptions, statusLabelMap } from "./template-workbench.constants";
+import { buildTemplateVariableSections } from "./template-workbench.variables";
 import { buildPipeline, defaultDataSource, escapeRegExp, getSearchMatches } from "./template-workbench.pipeline";
-import type { SidebarTabId, VersionOption } from "./template-workbench.types";
+import type { StatementEditorTabId, StatementTemplateEditorCatalogs, VersionOption } from "./template-workbench.types";
 import { CodeMirrorDslEditor } from "./editor/CodeMirrorDslEditor";
 import type { TemplateEditorApi } from "./editor/api";
 import { createPdfExportClone } from "./editor/pdf-export";
 import { blankTemplate } from "./samples";
 import { getTagRange, rebuildTag } from "./editor/tag-rewriter";
 import type { DslNode } from "./dsl/types";
+import {
+    createDefaultStatementTemplateDefinition,
+    serializeTemplateDefinitionForPersistence,
+    validateStatementTemplateDefinition,
+    type StatementTemplateDefinition,
+} from "./statement-template-definition";
+import { ComponentInspector } from "./editor/ComponentInspector";
 
 export type TemplateWorkbenchProps = {
     session: AuthSession;
     templateId: string;
     templateName: string;
     templateLabels: string[];
-    initialSource: string;
-    initialDataSource: string;
+    initialDefinition: StatementTemplateDefinition;
     initialStatus: TemplateStatusView;
     initialVersion: number;
     revisionQuery?: string;
+    catalogs: StatementTemplateEditorCatalogs;
 };
 
-const insertItems = [
+const statementComponentItems = [
     { label: "Text", icon: TextIcon, snippet: '<Text style="text-base">New text</Text>' },
     { label: "Field", icon: CodeIcon, snippet: '<Field label="Customer Name" path="customer.fullName" />' },
-    { label: "Table", icon: LayoutTable01Icon, snippet: '<Table source="transactions">\n  <Column header="Date" path="transactionDate" />\n</Table>' },
+    {
+        label: "Transaction Table",
+        icon: LayoutTable01Icon,
+        snippet: '<Table source="transactions">\n  <Column header="Date" path="transactionDate" format="date" width="90" />\n  <Column header="Description" path="description" />\n  <Column header="Reference No." path="referenceNumber" />\n</Table>',
+    },
     { label: "Row", icon: InsertRowIcon, snippet: "<Row>\n  <Column></Column>\n</Row>" },
     { label: "Column", icon: InsertColumnIcon, snippet: '<Column width="50%"></Column>' },
     { label: "Image", icon: Image01Icon, snippet: '<Image src="/logo.png" />' },
-    { label: "Barcode / QR", icon: QrCodeIcon, snippet: '<QR value="customer.uid" />' },
-    { label: "Line", icon: LineIcon, snippet: "<Divider />" },
-    { label: "Spacer", icon: ParagraphSpacingIcon, snippet: '<Section gap="4"></Section>' },
-    { label: "Page Break", icon: FileAddIcon, snippet: '<Page id="new-page" size="A4" margin="20mm">\n</Page>' },
+    { label: "QR / Barcode", icon: QrCodeIcon, snippet: '<QR value="customer.uid" />' },
+    { label: "Divider", icon: LineIcon, snippet: "<Divider />" },
+    { label: "Section", icon: ParagraphSpacingIcon, snippet: '<Section title="New Section">\n  <Text style="text-sm">Section content</Text>\n</Section>' },
+    { label: "Page Break", icon: FileAddIcon, snippet: '<Page id="statement-page-2" size="A4" margin="20mm">\n</Page>' },
 ] as const;
 
-const placeholderTabs: Array<Exclude<SidebarTabId, "template" | "settings">> = ["components", "errors", "history", "assistant"];
+const workflowVariables = [
+    { label: "Statement Period From", insertText: "{{statement.period.from}}" },
+    { label: "Statement Period To", insertText: "{{statement.period.to}}" },
+    { label: "Statement Generated At", insertText: "{{statement.generatedAt}}" },
+    { label: "Workflow Run ID", insertText: "{{workflow.runId}}" },
+    { label: "Statement PDF URL", insertText: "{{artifact.statementPdfUrl}}" },
+] as const;
+
+const editorTabs: Array<{ id: StatementEditorTabId; label: string; icon: typeof TextIcon }> = [
+    { id: "layout", label: "Design", icon: TextIcon },
+    { id: "dataContract", label: "Required Data", icon: CodeIcon },
+    { id: "audience", label: "Who Gets It", icon: Search01Icon },
+    { id: "runtime", label: "Output Settings", icon: Settings01Icon },
+    { id: "workflow", label: "Delivery Setup", icon: QrCodeIcon },
+    { id: "validation", label: "Preview & Checks", icon: ValidationIcon },
+];
 
 export function TemplateWorkbench({
     session,
     templateId,
     templateName,
     templateLabels,
-    initialSource,
-    initialDataSource,
+    initialDefinition,
     initialStatus,
     initialVersion,
     revisionQuery,
+    catalogs,
 }: TemplateWorkbenchProps) {
     void session;
+
     const router = useRouter();
     const editorApiRef = useRef<TemplateEditorApi | null>(null);
     const previewRef = useRef<HTMLDivElement | null>(null);
@@ -126,8 +143,7 @@ export function TemplateWorkbench({
         isMutating,
         zoom,
         wrapEnabled,
-        sidebarCollapsed,
-        activeSidebarTab,
+        activeTab,
         searchOpen,
         searchMode,
         searchTerm,
@@ -146,8 +162,7 @@ export function TemplateWorkbench({
         setIsMutating,
         setZoom,
         setWrapEnabled,
-        setSidebarCollapsed,
-        setActiveSidebarTab,
+        setActiveTab,
         setSearchOpen,
         setSearchMode,
         setSearchTerm,
@@ -156,54 +171,60 @@ export function TemplateWorkbench({
         setCursorPosition,
         setDraft,
         setSource,
+        setPreviewSampleData,
+        setDefinition,
         setPipeline,
-        settings,
-        setSettings,
     } = useTemplateEditorStore();
 
     const selectedNode = useTemplateEditorStore((state) => state.selectedNode);
-    useEffect(() => {
-        if (selectedNode) {
-            setInspectorOpen(true);
-        }
-    }, [selectedNode]);
+    const isInspectorVisible = inspectorOpen || Boolean(selectedNode);
 
     useEffect(() => {
         initialize({
-            source: initialSource,
-            dataSource: initialDataSource,
+            definition: initialDefinition,
             status: initialStatus,
             version: initialVersion,
         });
-    }, [initialize, initialDataSource, initialSource, initialStatus, initialVersion, templateId]);
+    }, [initialDefinition, initialStatus, initialVersion, initialize, templateId]);
 
-    const source = draft.source;
-    const dataSource = draft.dataSource;
+    const definition = draft.definition;
+    const persisted = useMemo(() => serializeTemplateDefinitionForPersistence(definition), [definition]);
+    const source = persisted.source;
+    const dataSource = persisted.dataSource;
+    const definitionValidation = useMemo(() => validateStatementTemplateDefinition(definition), [definition]);
     const diagnostics = useMemo(() => [...pipeline.dataDiagnostics, ...pipeline.diagnostics], [pipeline]);
-    const errorCount = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
-    const warningCount = diagnostics.filter((diagnostic) => diagnostic.severity === "warning").length;
+    const errorCount = useMemo(
+        () =>
+            [...diagnostics, ...definitionValidation.issues.filter((issue) => issue.severity === "error")].length,
+        [definitionValidation.issues, diagnostics],
+    );
+    const warningCount = definitionValidation.issues.filter((issue) => issue.severity === "warning").length;
     const searchMatches = useMemo(() => getSearchMatches(source, searchTerm), [source, searchTerm]);
     const activeSearchIndex = searchMatches.length ? Math.min(activeMatchIndex, searchMatches.length - 1) : 0;
-    const visibleAst = errorCount ? lastGoodAst : pipeline.ast;
+    const visibleAst = diagnostics.some((diagnostic) => diagnostic.severity === "error") ? lastGoodAst : pipeline.ast;
+    const variableSections = useMemo(() => buildTemplateVariableSections(), []);
 
     const versionOptions = useMemo<VersionOption[]>(() => {
         const options: VersionOption[] = [
-            { value: "current", label: `v${version} (${statusLabelMap[workflowStatus]})`, status: workflowStatus },
+            {
+                value: "current",
+                label: workflowStatus === "draft" ? "Current draft" : workflowStatus === "published" ? "Published version" : "Current version",
+                status: workflowStatus,
+            },
         ];
 
         if (workflowStatus !== "draft") {
-            options.push({ value: "next_draft", label: `v${version + 1} (Draft)`, status: "draft" });
+            options.push({ value: "next_draft", label: "Next draft", status: "draft" });
         }
 
         return options;
-    }, [version, workflowStatus]);
+    }, [workflowStatus]);
 
     const effectiveSelectedVersionSlot = versionOptions.some((option) => option.value === selectedVersionSlot)
         ? selectedVersionSlot
         : "current";
 
-    const activeVersionOption =
-        versionOptions.find((option) => option.value === effectiveSelectedVersionSlot) ?? versionOptions[0];
+    const activeVersionOption = versionOptions.find((option) => option.value === effectiveSelectedVersionSlot) ?? versionOptions[0];
 
     const toggleSearchPanel = (nextMode: "search" | "replace") => {
         const shouldClose = searchOpen && searchMode === nextMode;
@@ -226,7 +247,7 @@ export function TemplateWorkbench({
 
     useEffect(() => {
         runPipeline(source, dataSource);
-    }, [dataSource, runPipeline, source]);
+    }, [dataSource, runPipeline, setPipeline, source]);
 
     const saveDraft = async () => {
         if (isMutating) {
@@ -247,7 +268,7 @@ export function TemplateWorkbench({
         setStatusMessage("Saving...");
 
         try {
-            const response = await updateTemplateDraft({ templateId, source, dataSource, baseVersion: version });
+            const response = await updateTemplateDraft({ templateId, definition, baseVersion: version });
 
             if (!response.success) {
                 setStatusMessage(response.error);
@@ -270,7 +291,12 @@ export function TemplateWorkbench({
             return;
         }
 
-        setDraft(() => ({ source: blankTemplate, dataSource: defaultDataSource }));
+        setDraft(() => ({
+            definition: createDefaultStatementTemplateDefinition({
+                dsl: blankTemplate,
+                sampleDataSource: defaultDataSource,
+            }),
+        }));
         setStatusMessage("Reset locally");
     };
 
@@ -376,7 +402,7 @@ export function TemplateWorkbench({
 
     const insertSnippet = (snippet: string) => {
         if (!isEditing) {
-            setStatusMessage("Switch to Edit Mode before inserting DSL elements.");
+            setStatusMessage("Switch to Edit Mode before inserting layout elements.");
             return;
         }
 
@@ -384,7 +410,7 @@ export function TemplateWorkbench({
         const from = selection?.from ?? source.length;
         const to = selection?.to ?? source.length;
         editorApiRef.current?.applyEdits([{ from, to, insert: snippet }], { origin: "toolbar-insert" });
-        setStatusMessage("Inserted DSL element");
+        setStatusMessage("Inserted layout element");
     };
 
     const handleUpdateAttributes = useCallback((node: DslNode, newAttrs: Record<string, string | true>) => {
@@ -406,11 +432,7 @@ export function TemplateWorkbench({
             return;
         }
 
-        setDraft((value) => ({
-            ...value,
-            source: `${value.source.slice(0, match)}${replaceTerm}${value.source.slice(match + searchTerm.length)}`,
-        }));
-
+        setSource(`${source.slice(0, match)}${replaceTerm}${source.slice(match + searchTerm.length)}`);
         setStatusMessage("Replaced current match");
     };
 
@@ -419,26 +441,23 @@ export function TemplateWorkbench({
             return;
         }
 
-        setDraft((value) => ({
-            ...value,
-            source: value.source.replaceAll(new RegExp(escapeRegExp(searchTerm), "gi"), replaceTerm),
-        }));
+        setSource(source.replaceAll(new RegExp(escapeRegExp(searchTerm), "gi"), replaceTerm));
         setActiveMatchIndex(0);
         setStatusMessage("Replaced all matches");
     };
 
     return (
         <Tabs
-            value={activeSidebarTab}
-            onValueChange={(value) => setActiveSidebarTab(value as SidebarTabId)}
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as StatementEditorTabId)}
             className="flex h-screen min-h-0 flex-col overflow-hidden bg-muted/40 text-foreground"
         >
             <TemplateWorkbenchHeader
                 templateName={templateName}
                 templateLabels={templateLabels}
                 revisionQuery={revisionQuery}
-                statusMessage={statusMessage}
                 version={version}
+                statusMessage={statusMessage}
                 effectiveSelectedVersionSlot={effectiveSelectedVersionSlot}
                 versionOptions={versionOptions}
                 activeVersionStatus={activeVersionOption.status}
@@ -447,6 +466,9 @@ export function TemplateWorkbench({
                 isEditing={isEditing}
                 errorCount={errorCount}
                 source={source}
+                activeTab={activeTab}
+                tabs={editorTabs}
+                onTabChange={setActiveTab}
                 onVersionSlotChange={(slot) => {
                     setSelectedVersionSlot(slot);
                     setStatusMessage(slot === "next_draft" ? `Draft v${version + 1} selected` : "Viewing current saved version");
@@ -462,68 +484,32 @@ export function TemplateWorkbench({
             />
 
             <main className="min-h-0 flex-1 overflow-hidden">
-                <div className="h-full w-full min-h-0 overflow-hidden bg-background">
-                    <TabsContent
-                        value="template"
-                        className={cn(
-                            "mt-0 grid h-full min-h-0 overflow-hidden bg-background",
-                            inspectorOpen
-                                ? "grid-cols-[minmax(400px,1fr)_minmax(320px,35vw)_320px]"
-                                : "grid-cols-[minmax(400px,1fr)_minmax(320px,40vw)]"
-                        )}
-                    >
-                            <section className="flex min-h-0 flex-col overflow-hidden bg-background">
-                                <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-                                    <div className="flex items-center gap-5 text-xs text-muted-foreground">
-                                        <span className={cn("flex items-center gap-1.5", errorCount && "text-destructive")}>
-                                            <HugeiconsIcon icon={errorCount ? AlertCircleIcon : CheckmarkCircle01Icon} />
-                                            {errorCount ? `${errorCount} issues` : warningCount ? `${warningCount} warnings` : "No issues"}
-                                        </span>
-                                        <span className="flex items-center gap-1.5">
-                                            <HugeiconsIcon icon={CheckmarkCircle01Icon} />Auto-save enabled
-                                        </span>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" aria-label="Editor options">
-                                                    <HugeiconsIcon icon={MoreHorizontalIcon} />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuLabel>Editor</DropdownMenuLabel>
-                                                <DropdownMenuItem onSelect={saveDraft}>Save Draft</DropdownMenuItem>
-                                                <DropdownMenuItem onSelect={resetDraft}>Reset Sample</DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </div>
-
-                                    {/* Properties Toggle Button on the Right */}
+                <TabsContent value="layout" className="mt-0 grid h-full min-h-0 overflow-hidden bg-background data-[state=inactive]:hidden">
+                    <div className={cn(
+                        "grid h-full min-h-0 overflow-hidden bg-background",
+                        isInspectorVisible
+                            ? "grid-cols-[minmax(420px,1fr)_minmax(360px,38vw)_320px]"
+                            : "grid-cols-[minmax(420px,1fr)_minmax(360px,42vw)]"
+                    )}>
+                        <section className="flex min-h-0 flex-col overflow-hidden bg-background">
+                            <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-4">
+                                <div className="flex min-w-0 items-center gap-4">
                                     <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className={cn(
-                                                "h-8 gap-1.5 px-2.5 text-xs rounded-md",
-                                                inspectorOpen && "bg-primary/10 text-primary hover:bg-primary/20 hover:text-primary"
-                                            )}
-                                            onClick={() => setInspectorOpen(!inspectorOpen)}
-                                        >
-                                            <HugeiconsIcon icon={Settings01Icon} className="size-4" />
-                                            Properties
-                                        </Button>
+                                        <HugeiconsIcon icon={CodeIcon} className="size-4 text-primary" />
+                                        <span className="text-sm font-semibold tracking-tight text-foreground">Editor</span>
                                     </div>
-                                </div>
 
-                                <div className="sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-3 border-b bg-background px-3 py-2">
-                                    <Menubar className="border-0 bg-transparent p-0 shadow-none">
+                                    <Menubar className="h-8 rounded-full border-border/70 bg-background px-1">
                                         <MenubarMenu>
-                                            <MenubarTrigger>
-                                                <HugeiconsIcon icon={FileAddIcon} data-icon="inline-start" />Insert
+                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
+                                                <HugeiconsIcon icon={FileAddIcon} className="size-4" />
+                                                Insert
                                             </MenubarTrigger>
                                             <MenubarContent className="w-64">
-                                                <MenubarLabel>Elements</MenubarLabel>
-                                                {insertItems.map((item) => (
-                                                    <MenubarItem key={item.label} onSelect={() => insertSnippet(item.snippet)} disabled={!isEditing}>
-                                                        <HugeiconsIcon icon={item.label === "Barcode / QR" ? BarCode01Icon : item.icon} />
+                                                <MenubarLabel>Statement Components</MenubarLabel>
+                                                {statementComponentItems.map((item) => (
+                                                    <MenubarItem key={item.label} onClick={() => insertSnippet(item.snippet)} disabled={!isEditing}>
+                                                        <HugeiconsIcon icon={item.label === "QR / Barcode" ? BarCode01Icon : item.icon} />
                                                         {item.label}
                                                     </MenubarItem>
                                                 ))}
@@ -531,165 +517,241 @@ export function TemplateWorkbench({
                                         </MenubarMenu>
 
                                         <MenubarMenu>
-                                            <MenubarTrigger>
-                                                <HugeiconsIcon icon={Search01Icon} data-icon="inline-start" />Search
+                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
+                                                <HugeiconsIcon icon={CodeIcon} className="size-4" />
+                                                Variables
                                             </MenubarTrigger>
-                                            <MenubarContent className="w-48">
-                                                <MenubarItem onSelect={() => toggleSearchPanel("search")}>
-                                                    <HugeiconsIcon icon={Search01Icon} />Find
+                                            <MenubarContent className="w-64">
+                                                <MenubarSub>
+                                                    <MenubarSubTrigger>Customer Variables</MenubarSubTrigger>
+                                                    <MenubarSubContent className="w-60">
+                                                        {variableSections[0]?.items.map((item) => (
+                                                            <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                                {item.label}
+                                                            </MenubarItem>
+                                                        ))}
+                                                    </MenubarSubContent>
+                                                </MenubarSub>
+                                                <MenubarSub>
+                                                    <MenubarSubTrigger>Transaction Variables</MenubarSubTrigger>
+                                                    <MenubarSubContent className="w-60">
+                                                        {variableSections[1]?.items.map((item) => (
+                                                            <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                                {item.label}
+                                                            </MenubarItem>
+                                                        ))}
+                                                    </MenubarSubContent>
+                                                </MenubarSub>
+                                                <MenubarSeparator />
+                                                <MenubarLabel>Workflow Variables</MenubarLabel>
+                                                {workflowVariables.map((item) => (
+                                                    <MenubarItem key={item.label} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                        {item.label}
+                                                    </MenubarItem>
+                                                ))}
+                                            </MenubarContent>
+                                        </MenubarMenu>
+
+                                        <MenubarMenu>
+                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
+                                                <HugeiconsIcon icon={Search01Icon} className="size-4" />
+                                                Search
+                                            </MenubarTrigger>
+                                            <MenubarContent className="w-52">
+                                                <MenubarLabel>Find & Replace</MenubarLabel>
+                                                <MenubarItem onClick={() => toggleSearchPanel("search")}>
+                                                    Find
+                                                    <MenubarShortcut>⌘F</MenubarShortcut>
                                                 </MenubarItem>
-                                                <MenubarItem onSelect={() => toggleSearchPanel("replace")}>
-                                                    <HugeiconsIcon icon={SearchReplaceIcon} />Replace
+                                                <MenubarItem onClick={() => toggleSearchPanel("replace")}>
+                                                    Replace
+                                                    <MenubarShortcut>⌥⌘F</MenubarShortcut>
                                                 </MenubarItem>
                                             </MenubarContent>
                                         </MenubarMenu>
 
                                         <MenubarMenu>
-                                            <MenubarTrigger>
-                                                <HugeiconsIcon icon={CodeIcon} data-icon="inline-start" />Editor
+                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
+                                                <HugeiconsIcon icon={CodeIcon} className="size-4" />
+                                                Editor
                                             </MenubarTrigger>
-                                            <MenubarContent className="w-52">
-                                                <MenubarItem onSelect={() => editorApiRef.current?.formatDocument()} disabled={!isEditing}>
-                                                    <HugeiconsIcon icon={CodeIcon} />Format
+                                            <MenubarContent className="w-56">
+                                                <MenubarLabel>Editing Tools</MenubarLabel>
+                                                <MenubarItem onClick={() => editorApiRef.current?.formatDocument()} disabled={!isEditing}>
+                                                    Format Document
                                                 </MenubarItem>
-                                                <MenubarItem onSelect={refreshPreview}>
-                                                    <HugeiconsIcon icon={ValidationIcon} />Validate
-                                                </MenubarItem>
-                                                <MenubarSeparator />
-                                                <MenubarItem onSelect={() => editorApiRef.current?.undo()} disabled={!isEditing}>
-                                                    <HugeiconsIcon icon={Undo03Icon} />Undo
-                                                </MenubarItem>
-                                                <MenubarItem onSelect={() => editorApiRef.current?.redo()} disabled={!isEditing}>
-                                                    <HugeiconsIcon icon={Redo03Icon} />Redo
+                                                <MenubarItem onClick={refreshPreview}>
+                                                    Validate Layout
                                                 </MenubarItem>
                                                 <MenubarSeparator />
-                                                <MenubarItem onSelect={() => setWrapEnabled(!wrapEnabled)}>
+                                                <MenubarItem onClick={() => editorApiRef.current?.undo()} disabled={!isEditing}>
+                                                    Undo
+                                                    <MenubarShortcut>⌘Z</MenubarShortcut>
+                                                </MenubarItem>
+                                                <MenubarItem onClick={() => editorApiRef.current?.redo()} disabled={!isEditing}>
+                                                    Redo
+                                                    <MenubarShortcut>⇧⌘Z</MenubarShortcut>
+                                                </MenubarItem>
+                                                <MenubarSeparator />
+                                                <MenubarItem onClick={() => setWrapEnabled(!wrapEnabled)}>
                                                     {wrapEnabled ? "Disable Wrap" : "Enable Wrap"}
                                                 </MenubarItem>
                                             </MenubarContent>
                                         </MenubarMenu>
                                     </Menubar>
-
                                 </div>
 
-                                <div className={cn("grid shrink-0 overflow-hidden border-b bg-muted/30 transition-[grid-template-rows] duration-200", searchOpen ? "grid-rows-[auto]" : "grid-rows-[0fr]")}>
-                                    <div className="min-h-0 overflow-hidden">
-                                        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-                                            <ToggleGroup
-                                                type="single"
-                                                value={searchMode}
-                                                onValueChange={(value) => value && setSearchMode(value as "search" | "replace")}
-                                                variant="outline"
-                                                size="sm"
-                                            >
-                                                <ToggleGroupItem value="search">Search</ToggleGroupItem>
-                                                <ToggleGroupItem value="replace">Replace</ToggleGroupItem>
-                                            </ToggleGroup>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className={cn("h-9 gap-1.5 rounded-full px-3 text-xs", isInspectorVisible && "bg-primary/10 text-primary")}
+                                        onClick={() => setInspectorOpen(!isInspectorVisible)}
+                                    >
+                                        <HugeiconsIcon icon={ValidationIcon} className="size-4" />
+                                        Properties
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <div className={cn("grid shrink-0 overflow-hidden border-b bg-muted/30 transition-[grid-template-rows] duration-200", searchOpen ? "grid-rows-[auto]" : "grid-rows-[0fr]")}>
+                                <div className="min-h-0 overflow-hidden">
+                                    <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+                                        <ToggleGroup
+                                            type="single"
+                                            value={searchMode}
+                                            onValueChange={(value) => value && setSearchMode(value as "search" | "replace")}
+                                            variant="outline"
+                                            size="sm"
+                                        >
+                                            <ToggleGroupItem value="search">Search</ToggleGroupItem>
+                                            <ToggleGroupItem value="replace">Replace</ToggleGroupItem>
+                                        </ToggleGroup>
+                                        <Input
+                                            className="h-9 w-64"
+                                            placeholder="Find in statement.dsl"
+                                            value={searchTerm}
+                                            onChange={(event) => setSearchTerm(event.target.value)}
+                                            autoFocus
+                                        />
+                                        {searchMode === "replace" ? (
                                             <Input
                                                 className="h-9 w-64"
-                                                placeholder="Find in statement.dsl"
-                                                value={searchTerm}
-                                                onChange={(event) => setSearchTerm(event.target.value)}
-                                                autoFocus
+                                                placeholder="Replace with"
+                                                value={replaceTerm}
+                                                onChange={(event) => setReplaceTerm(event.target.value)}
                                             />
-                                            {searchMode === "replace" ? (
-                                                <Input
-                                                    className="h-9 w-64"
-                                                    placeholder="Replace with"
-                                                    value={replaceTerm}
-                                                    onChange={(event) => setReplaceTerm(event.target.value)}
-                                                />
-                                            ) : null}
-                                            <span className="min-w-20 text-xs text-muted-foreground">
-                                                {searchTerm ? `${searchMatches.length ? activeSearchIndex + 1 : 0}/${searchMatches.length}` : "0/0"}
-                                            </span>
-                                            <Button variant="outline" size="sm" onClick={() => setActiveMatchIndex(Math.max(0, activeSearchIndex - 1))}>
-                                                Previous
-                                            </Button>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setActiveMatchIndex(searchMatches.length ? (activeSearchIndex + 1) % searchMatches.length : 0)}
-                                            >
-                                                Next
-                                            </Button>
-                                            {searchMode === "replace" ? (
-                                                <>
-                                                    <Button variant="outline" size="sm" onClick={replaceCurrentMatch} disabled={!isEditing || !searchMatches.length}>
-                                                        Replace
-                                                    </Button>
-                                                    <Button variant="outline" size="sm" onClick={replaceAllMatches} disabled={!isEditing || !searchMatches.length}>
-                                                        Replace All
-                                                    </Button>
-                                                </>
-                                            ) : null}
-                                        </div>
+                                        ) : null}
+                                        <span className="min-w-20 text-xs text-muted-foreground">
+                                            {searchTerm ? `${searchMatches.length ? activeSearchIndex + 1 : 0}/${searchMatches.length}` : "0/0"}
+                                        </span>
+                                        <Button variant="outline" size="sm" onClick={() => setActiveMatchIndex(Math.max(0, activeSearchIndex - 1))}>
+                                            Previous
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setActiveMatchIndex(searchMatches.length ? (activeSearchIndex + 1) % searchMatches.length : 0)}
+                                        >
+                                            Next
+                                        </Button>
+                                        {searchMode === "replace" ? (
+                                            <>
+                                                <Button variant="outline" size="sm" onClick={replaceCurrentMatch} disabled={!isEditing || !searchMatches.length}>
+                                                    Replace
+                                                </Button>
+                                                <Button variant="outline" size="sm" onClick={replaceAllMatches} disabled={!isEditing || !searchMatches.length}>
+                                                    Replace All
+                                                </Button>
+                                            </>
+                                        ) : null}
                                     </div>
                                 </div>
+                            </div>
 
-                                <div className="min-h-0 flex-1 overflow-hidden">
-                                    <CodeMirrorDslEditor
-                                        ref={editorApiRef}
-                                        source={source}
-                                        ast={pipeline.ast}
-                                        diagnostics={diagnostics}
-                                        lineNumbersEnabled
-                                        lineWrappingEnabled={wrapEnabled}
-                                        readOnly={!isEditing}
-                                        onChange={setSource}
-                                        onRunValidation={refreshPreview}
-                                        onOpenSearch={() => {
-                                            setSearchMode("search");
-                                            setSearchOpen(true);
-                                        }}
-                                        onCursorChange={setCursorPosition}
-                                    />
+                            <div className="min-h-0 flex-1 overflow-hidden">
+                                <CodeMirrorDslEditor
+                                    ref={editorApiRef}
+                                    source={source}
+                                    ast={pipeline.ast}
+                                    diagnostics={diagnostics}
+                                    lineNumbersEnabled
+                                    lineWrappingEnabled={wrapEnabled}
+                                    readOnly={!isEditing}
+                                    onChange={setSource}
+                                    onRunValidation={refreshPreview}
+                                    onOpenSearch={() => {
+                                        setSearchMode("search");
+                                        setSearchOpen(true);
+                                    }}
+                                    onCursorChange={setCursorPosition}
+                                />
+                            </div>
+
+                            <div className="flex h-8 shrink-0 items-center justify-between border-t bg-background px-4 text-xs text-muted-foreground">
+                                <div className="flex items-center gap-4">
+                                    <span>Ln {cursorPosition.line}, Col {cursorPosition.column}</span>
+                                    <span>Spaces: 2</span>
+                                    <span>UTF-8</span>
+                                    <span>LF</span>
+                                    <span>DSL</span>
                                 </div>
-
-                                <div className="flex h-8 shrink-0 items-center justify-between border-t bg-background px-4 text-xs text-muted-foreground">
-                                    <div className="flex items-center gap-4">
-                                        <span>Ln {cursorPosition.line}, Col {cursorPosition.column}</span>
-                                        <span>Spaces: 2</span>
-                                        <span>UTF-8</span>
-                                        <span>LF</span>
-                                        <span>DSL</span>
-                                    </div>
+                                <div className="flex items-center gap-4">
+                                    <span className={cn("inline-flex items-center gap-1.5", errorCount ? "text-destructive" : "text-muted-foreground")}>
+                                        <HugeiconsIcon icon={errorCount ? AlertCircleIcon : CheckmarkCircle01Icon} />
+                                        {errorCount ? `${errorCount} issue${errorCount === 1 ? "" : "s"}` : warningCount ? `${warningCount} warning${warningCount === 1 ? "" : "s"}` : "No issues"}
+                                    </span>
                                     <span className="flex items-center gap-1.5 text-emerald-600">
-                                        <HugeiconsIcon icon={CheckmarkCircle01Icon} />Validation: On
+                                        <HugeiconsIcon icon={CheckmarkCircle01Icon} />
+                                        Validation: On
                                     </span>
                                 </div>
-                            </section>
+                            </div>
+                        </section>
 
-                            <TemplateEditorPreviewPane
-                                source={source}
-                                zoom={zoom}
-                                ast={visibleAst}
-                                data={pipeline.data}
-                                previewRef={previewRef}
-                                onZoomChange={setZoom}
-                            />
+                        <TemplateEditorPreviewPane
+                            source={source}
+                            zoom={zoom}
+                            ast={visibleAst}
+                            data={pipeline.data}
+                            previewRef={previewRef}
+                            onZoomChange={setZoom}
+                        />
 
-                            {inspectorOpen && (
-                                <ComponentInspector
-                                    onUpdateAttributes={handleUpdateAttributes}
-                                    onClose={() => setInspectorOpen(false)}
-                                />
-                            )}
-                        </TabsContent>
-
-                        <TabsContent value="settings" className="mt-0 h-full min-h-0 bg-background">
-                            <TemplateSettingsPanel
-                                settings={settings}
-                                isEditing={isEditing}
-                                onSettingsChange={setSettings}
-                            />
-                        </TabsContent>
-
-                        <TabsContent value="assistant" className="mt-0 h-full min-h-0 bg-background">
-                            <TemplateSidebarTabPanel title="AI Assistant" description={sidebarTabDescriptions["assistant"]} />
-                        </TabsContent>
+                        {isInspectorVisible ? (
+                            <ComponentInspector onUpdateAttributes={handleUpdateAttributes} onClose={() => setInspectorOpen(false)} />
+                        ) : null}
                     </div>
-                </main>
-            </Tabs>
+                </TabsContent>
+
+                <TabsContent value="dataContract" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
+                    <DataContractPanel definition={definition} isEditing={isEditing} onDefinitionChange={setDefinition} />
+                </TabsContent>
+
+                <TabsContent value="audience" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
+                    <AudiencePanel definition={definition} catalogs={catalogs} isEditing={isEditing} onDefinitionChange={setDefinition} />
+                </TabsContent>
+
+                <TabsContent value="runtime" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
+                    <RuntimePanel definition={definition} isEditing={isEditing} onDefinitionChange={setDefinition} />
+                </TabsContent>
+
+                <TabsContent value="workflow" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
+                    <WorkflowCompatibilityPanel definition={definition} catalogs={catalogs} isEditing={isEditing} onDefinitionChange={setDefinition} />
+                </TabsContent>
+
+                <TabsContent value="validation" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
+                    <ValidationPanel
+                        definition={definition}
+                        isEditing={isEditing}
+                        onDefinitionChange={setDefinition}
+                        onPreviewSampleDataChange={setPreviewSampleData}
+                        layoutDiagnostics={definitionValidation.layoutDiagnostics}
+                        dataDiagnostics={definitionValidation.dataDiagnostics}
+                        validationIssues={definitionValidation.issues}
+                    />
+                </TabsContent>
+            </main>
+        </Tabs>
     );
 }

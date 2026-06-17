@@ -4,6 +4,8 @@ This document is the high-level reference for writing and updating statement tem
 
 For implementation details of parsing, AST contracts, diagnostics, renderer behavior, and editor integration, see `docs/TEMPLATE_EDITOR.md`.
 
+For the upcoming refactor that expands statement templates into layout, explicit data contract, audience mapping, and workflow-ready metadata, see `docs/STATEMENT_TEMPLATE_EDITOR_REFACTOR.md`.
+
 ## Purpose
 
 Templates define the printable statement layout and how statement data is rendered into that layout.
@@ -11,10 +13,20 @@ Templates define the printable statement layout and how statement data is render
 A template consists of:
 
 - metadata stored in the `Template` record
-- DSL source stored in `source`
-- sample JSON stored in `dataSource`, generated from the Customer and Transaction field catalogue at creation time
+- structured editor state stored in `definition`
+- compatibility DSL stored in `source`
+- preview sample JSON stored in `dataSource`
 
-The statement-template data contract is intentionally minimal:
+The editor now persists a richer statement-template definition with these top-level sections:
+
+- `presentation`
+- `dataContract`
+- `audienceScope`
+- `runtime`
+- `workflowCompatibility`
+- `preview`
+
+The runtime render contract remains intentionally minimal:
 
 ```json
 {
@@ -36,8 +48,9 @@ Use this as the minimum database shape to understand template behavior. Do not t
 | `id` | Stable template identifier |
 | `name` | Template display name |
 | `labels` | JSON array of searchable labels/tags used to classify templates |
-| `source` | Template DSL source |
-| `dataSource` | Sample JSON used for preview and validation |
+| `definition` | Structured statement-template definition used by the refactored editor |
+| `source` | Compatibility DSL mirror of `definition.presentation.dsl` |
+| `dataSource` | Compatibility preview JSON mirror of `definition.preview.sampleData` |
 | `status` | Template lifecycle state: `DRAFT`, `PENDING_APPROVAL`, `PUBLISHED`, `ARCHIVED` |
 | `version` | Monotonic version number |
 | `approvalRequestedAt` | Set when a draft is submitted for approval |
@@ -61,13 +74,13 @@ Statement templates use the strict field catalogue declared in `config/template-
 
 Inside `<Table source="transactions">` columns and `<Each source="transactions">` blocks, transaction rows are also exposed as row-local fields such as `transactionDate`, `description`, and `referenceNumber`.
 
-The same file exports `buildSampleStatementData()`, used to seed the `dataSource` JSON for every new statement template. Updating the catalogue is the only supported way to add, rename, or remove a customer/transaction variable across the platform.
+The same file exports `buildSampleStatementData()`, used to seed `definition.preview.sampleData` for every new statement template. Updating the catalogue is the only supported way to add, rename, or remove a customer/transaction variable across the platform.
 
 Bank-specific CSV ingestion (column variants, date formats, file layouts) is owned by the Forward Deployed Engineer per deployment and lives outside the template editor. See `docs/APP_CUSTOMIZATION.md`.
 
 ### Statement Template Creation
 
-`/statement-template/create` collects only the template name and labels. The action `createTemplate` writes a `DRAFT v1` template using the blank DSL skeleton and `buildSampleStatementData()` as the sample data, then redirects to the editor.
+`/statement-template/create` collects only the template name and labels. The action `createTemplate` writes a `DRAFT v1` template using the blank DSL skeleton, the default structured statement definition, and `buildSampleStatementData()` as the preview sample data, then redirects to the editor.
 
 ### Versions
 
@@ -90,7 +103,7 @@ Current template states:
 Current transitions:
 
 1. `createTemplate` creates `DRAFT v1` from name, labels, the blank DSL skeleton, and the sample data produced by `buildSampleStatementData()`.
-2. `updateTemplateDraft` saves source or sample-data changes, increments version, and keeps the template in `DRAFT`.
+2. `updateTemplateDraft` saves the structured `definition`, mirrors `presentation.dsl` into `source`, mirrors preview sample JSON into `dataSource`, increments version, and keeps the template in `DRAFT`.
 3. `requestTemplateApproval` moves `DRAFT` to `PENDING_APPROVAL` and sets `approvalRequestedAt`.
 4. `approveTemplate` moves `PENDING_APPROVAL` to `PUBLISHED` and sets both `approvedAt` and `publishedAt`.
 
@@ -113,6 +126,17 @@ Template-specific stack in the current implementation:
 - legacy custom tokenizer/parser for the default parser path
 - `html2pdf.js` for PDF export of rendered preview pages
 - `Tailwind CSS` and `shadcn/ui` for editor UI and preview styling
+
+## Structured Editor Sections
+
+The current editor is organized into these first-class tabs:
+
+- `Layout` — DSL authoring, insert menus, variable pickers, preview, and component inspector
+- `Data Contract` — auto-detected customer and transaction fields, optional advanced required-field overrides, transaction usage rules, and statement-period requirements
+- `Audience` — saved customer and transaction filter references plus filter requirements
+- `Runtime` — password template, storage folder template, PDF profile, required inputs, and artifact declarations
+- `Workflow Compatibility` — delivery channels and communication-template bindings
+- `Preview & Validation` — sample statement period, sample preview JSON, and grouped validation results
 
 ## Authoring Rules
 

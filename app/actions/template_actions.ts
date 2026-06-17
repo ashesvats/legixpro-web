@@ -5,10 +5,14 @@ import { z } from 'zod';
 import { requireAccessPolicy } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
-import { blankTemplate, sampleData } from '@/components/template/editor/samples';
-import { parseDsl } from '@/components/template/editor/dsl/parser';
-import { validateAst } from '@/components/template/editor/dsl/validator';
-import type { StatementData } from '@/components/template/editor/dsl/types';
+import {
+  createDefaultStatementTemplateDefinition,
+  definitionHasBlockingErrors,
+  migrateLegacyTemplateToDefinition,
+  parseStatementTemplateDefinition,
+  serializeTemplateDefinitionForPersistence,
+  type StatementTemplateDefinition,
+} from '@/components/template/editor/statement-template-definition';
 
 const createTemplateSchema = z.object({
   name: z.string().trim().min(1, 'Template name is required').max(120, 'Template name is too long.'),
@@ -21,8 +25,9 @@ const templateIdSchema = z.object({
 
 const updateTemplateSchema = z.object({
   templateId: z.string().cuid(),
-  source: z.string().min(1, 'Template source is required.'),
-  dataSource: z.string().min(2, 'Template sample data is required.'),
+  definition: z.custom<StatementTemplateDefinition>((value) => parseStatementTemplateDefinition(value).success, {
+    message: 'Invalid template definition payload.',
+  }),
   baseVersion: z.number().int().positive(),
 });
 
@@ -45,40 +50,13 @@ export type TemplateEditorPayload = {
   labels: string[];
   status: TemplateStatusView;
   version: number;
-  source: string;
-  dataSource: string;
+  definition: StatementTemplateDefinition;
   updatedAt: Date;
 };
 
 type ActionResponse<T = void> =
   | { success: true; data: T }
   | { success: false; error: string };
-
-function parseStatementData(dataSource: string): { data: StatementData | null; hasError: boolean } {
-  try {
-    return {
-      data: JSON.parse(dataSource) as StatementData,
-      hasError: false,
-    };
-  } catch {
-    return {
-      data: null,
-      hasError: true,
-    };
-  }
-}
-
-function hasTemplateValidationErrors(source: string, dataSource: string): boolean {
-  const parsedData = parseStatementData(dataSource);
-  if (parsedData.hasError || !parsedData.data) {
-    return true;
-  }
-
-  const parsedDsl = parseDsl(source);
-  const validationDiagnostics = validateAst(parsedDsl.ast, parsedData.data);
-
-  return [...parsedDsl.diagnostics, ...validationDiagnostics].some((diagnostic) => diagnostic.severity === 'error');
-}
 
 function normalizeLabels(rawLabels: unknown): string[] {
   if (!Array.isArray(rawLabels)) {
@@ -160,6 +138,7 @@ export async function getTemplateForEditor(input: unknown): Promise<ActionRespon
       labels: true,
       status: true,
       version: true,
+      definition: true,
       source: true,
       dataSource: true,
       updatedAt: true,
@@ -178,8 +157,11 @@ export async function getTemplateForEditor(input: unknown): Promise<ActionRespon
       labels: normalizeLabels(template.labels),
       status: mapTemplateStatus(template.status),
       version: template.version,
-      source: template.source,
-      dataSource: template.dataSource,
+      definition: migrateLegacyTemplateToDefinition({
+        definition: template.definition,
+        source: template.source,
+        dataSource: template.dataSource,
+      }),
       updatedAt: template.updatedAt,
     },
   };
@@ -193,12 +175,15 @@ export async function createTemplate(input: unknown): Promise<ActionResponse<{ i
     return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid template input.' };
   }
 
+  const defaultDefinition = createDefaultStatementTemplateDefinition();
+
   const template = await prisma.template.create({
     data: {
+      definition: defaultDefinition,
       name: parsed.data.name,
       labels: parsed.data.labels,
-      source: blankTemplate,
-      dataSource: JSON.stringify(sampleData, null, 2),
+      source: defaultDefinition.presentation.dsl,
+      dataSource: defaultDefinition.preview.sampleData,
       status: 'DRAFT',
       version: 1,
       createdByUserId: session.user.id,
@@ -224,7 +209,7 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
 
   const existing = await prisma.template.findUnique({
     where: { id: parsed.data.templateId },
-    select: { version: true, status: true, source: true, dataSource: true },
+    select: { version: true, status: true, definition: true, source: true, dataSource: true },
   });
 
   if (!existing) {
@@ -235,11 +220,24 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
     return { success: false, error: `Template version changed on server. Reload and try again.` };
   }
 
-  if (hasTemplateValidationErrors(parsed.data.source, parsed.data.dataSource)) {
+  const definitionParse = parseStatementTemplateDefinition(parsed.data.definition);
+  if (!definitionParse.success) {
+    return { success: false, error: 'Template definition is invalid.' };
+  }
+
+  const nextDefinition = definitionParse.data;
+
+  if (definitionHasBlockingErrors(nextDefinition)) {
     return { success: false, error: 'Fix template errors before saving.' };
   }
 
-  const hasChanges = existing.source !== parsed.data.source || existing.dataSource !== parsed.data.dataSource;
+  const existingDefinition = migrateLegacyTemplateToDefinition({
+    definition: existing.definition,
+    source: existing.source,
+    dataSource: existing.dataSource,
+  });
+  const persisted = serializeTemplateDefinitionForPersistence(nextDefinition);
+  const hasChanges = JSON.stringify(existingDefinition) !== JSON.stringify(persisted.definition);
   if (!hasChanges) {
     if (existing.status === 'PUBLISHED') {
       return { success: false, error: 'Published version is unchanged. Start editing before creating a new draft.' };
@@ -251,8 +249,9 @@ export async function updateTemplateDraft(input: unknown): Promise<ActionRespons
   const next = await prisma.template.update({
     where: { id: parsed.data.templateId },
     data: {
-      source: parsed.data.source,
-      dataSource: parsed.data.dataSource,
+      definition: persisted.definition,
+      source: persisted.source,
+      dataSource: persisted.dataSource,
       status: 'DRAFT',
       version: existing.version + 1,
       approvalRequestedAt: null,
