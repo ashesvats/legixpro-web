@@ -414,50 +414,13 @@ export function AudiencePanel({
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Scope Rules</CardTitle>
-                    <CardDescription>Control whether this template can run without saved customer and transaction filters.</CardDescription>
+                    <CardTitle>Audience Ownership</CardTitle>
+                    <CardDescription>The template stores saved filter references only. Scheduling, cadence, joins, and run orchestration belong to workflows.</CardDescription>
                 </CardHeader>
-                <CardContent className="grid gap-4 md:grid-cols-2">
-                    <label className="flex items-start gap-3 rounded-lg border p-4">
-                        <input
-                            type="checkbox"
-                            checked={definition.audienceScope.requiresCustomerFilter}
-                            disabled={!isEditing}
-                            onChange={(event) =>
-                                onDefinitionChange((current) => ({
-                                    ...current,
-                                    audienceScope: {
-                                        ...current.audienceScope,
-                                        requiresCustomerFilter: event.target.checked,
-                                    },
-                                }))
-                            }
-                        />
-                        <div>
-                            <p className="text-sm font-medium">Require customer filter</p>
-                            <p className="text-xs text-muted-foreground">Prevent workflow execution until a saved customer audience is attached.</p>
-                        </div>
-                    </label>
-                    <label className="flex items-start gap-3 rounded-lg border p-4">
-                        <input
-                            type="checkbox"
-                            checked={definition.audienceScope.requiresTransactionFilter}
-                            disabled={!isEditing}
-                            onChange={(event) =>
-                                onDefinitionChange((current) => ({
-                                    ...current,
-                                    audienceScope: {
-                                        ...current.audienceScope,
-                                        requiresTransactionFilter: event.target.checked,
-                                    },
-                                }))
-                            }
-                        />
-                        <div>
-                            <p className="text-sm font-medium">Require transaction filter</p>
-                            <p className="text-xs text-muted-foreground">Prevent workflow execution until a saved transaction scope is attached.</p>
-                        </div>
-                    </label>
+                <CardContent>
+                    <div className="rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">
+                        Keep this tab focused on selecting saved customer and transaction filters. Workflow rules are configured in the workflow editor.
+                    </div>
                 </CardContent>
             </Card>
         </PanelShell>
@@ -616,121 +579,6 @@ export function RuntimePanel({
     );
 }
 
-export function WorkflowCompatibilityPanel({
-    definition,
-    catalogs,
-    isEditing,
-    onDefinitionChange,
-}: Pick<DefinitionPanelProps, "definition" | "catalogs" | "isEditing" | "onDefinitionChange">) {
-    const channels: Array<StatementTemplateDefinition["workflowCompatibility"]["deliveryChannels"][number]> = ["email", "sms", "whatsapp"];
-
-    return (
-        <PanelShell
-            title="Workflow Compatibility"
-            description="Keep future workflow-facing metadata with the template now, so downstream delivery and artifact nodes do not need to infer intent from the DSL."
-        >
-            <Card>
-                <CardHeader>
-                    <CardTitle>Supported Delivery Channels</CardTitle>
-                    <CardDescription>Select which downstream delivery nodes this template is prepared to feed.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-3 md:grid-cols-3">
-                    {channels.map((channel) => {
-                        const checked = definition.workflowCompatibility.deliveryChannels.includes(channel);
-                        return (
-                            <label key={channel} className="flex items-start gap-3 rounded-lg border p-3">
-                                <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    disabled={!isEditing}
-                                    onChange={(event) =>
-                                        onDefinitionChange((current) => ({
-                                            ...current,
-                                            workflowCompatibility: {
-                                                ...current.workflowCompatibility,
-                                                deliveryChannels: event.target.checked
-                                                    ? [...current.workflowCompatibility.deliveryChannels, channel]
-                                                    : current.workflowCompatibility.deliveryChannels.filter((entry) => entry !== channel),
-                                            },
-                                        }))
-                                    }
-                                />
-                                <span className="text-sm uppercase">{channel}</span>
-                            </label>
-                        );
-                    })}
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Communication Bindings</CardTitle>
-                    <CardDescription>Point each channel to the communication template that should consume the generated statement artifact later.</CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-4 md:grid-cols-3">
-                    <CatalogSelect
-                        label="Email template"
-                        placeholder="Choose an email template"
-                        value={definition.workflowCompatibility.communicationTemplateBindings.email}
-                        disabled={!isEditing}
-                        options={catalogs.emailTemplates}
-                        onValueChange={(value) =>
-                            onDefinitionChange((current) => ({
-                                ...current,
-                                workflowCompatibility: {
-                                    ...current.workflowCompatibility,
-                                    communicationTemplateBindings: {
-                                        ...current.workflowCompatibility.communicationTemplateBindings,
-                                        email: value,
-                                    },
-                                },
-                            }))
-                        }
-                    />
-                    <CatalogSelect
-                        label="SMS template"
-                        placeholder="Choose an SMS template"
-                        value={definition.workflowCompatibility.communicationTemplateBindings.sms}
-                        disabled={!isEditing}
-                        options={catalogs.smsTemplates}
-                        onValueChange={(value) =>
-                            onDefinitionChange((current) => ({
-                                ...current,
-                                workflowCompatibility: {
-                                    ...current.workflowCompatibility,
-                                    communicationTemplateBindings: {
-                                        ...current.workflowCompatibility.communicationTemplateBindings,
-                                        sms: value,
-                                    },
-                                },
-                            }))
-                        }
-                    />
-                    <CatalogSelect
-                        label="WhatsApp template"
-                        placeholder="Choose a WhatsApp template"
-                        value={definition.workflowCompatibility.communicationTemplateBindings.whatsapp}
-                        disabled={!isEditing}
-                        options={catalogs.whatsappTemplates}
-                        onValueChange={(value) =>
-                            onDefinitionChange((current) => ({
-                                ...current,
-                                workflowCompatibility: {
-                                    ...current.workflowCompatibility,
-                                    communicationTemplateBindings: {
-                                        ...current.workflowCompatibility.communicationTemplateBindings,
-                                        whatsapp: value,
-                                    },
-                                },
-                            }))
-                        }
-                    />
-                </CardContent>
-            </Card>
-        </PanelShell>
-    );
-}
-
 export function ValidationPanel({
     definition,
     isEditing,
@@ -748,13 +596,12 @@ export function ValidationPanel({
         dataContract: validationIssues.filter((issue) => issue.category === "dataContract"),
         audience: validationIssues.filter((issue) => issue.category === "audience"),
         runtime: validationIssues.filter((issue) => issue.category === "runtime"),
-        workflow: validationIssues.filter((issue) => issue.category === "workflow"),
     };
 
     return (
         <PanelShell
             title="Preview & Validation"
-            description="Review layout, contract, audience, runtime, and workflow readiness together. The sample JSON editor remains available here as an advanced preview fallback."
+            description="Review layout, contract, audience references, and runtime readiness together. The sample JSON editor remains available here as an advanced preview fallback."
         >
             <Card>
                 <CardHeader>
@@ -824,7 +671,6 @@ export function ValidationPanel({
             <IssueCard title="Data contract checks" issues={issueGroups.dataContract} />
             <IssueCard title="Audience checks" issues={issueGroups.audience} />
             <IssueCard title="Runtime checks" issues={issueGroups.runtime} />
-            <IssueCard title="Workflow checks" issues={issueGroups.workflow} />
         </PanelShell>
     );
 }
@@ -887,11 +733,11 @@ export function DefinitionActions({
                 onClick={() =>
                     onDefinitionChange((current) => ({
                         ...current,
-                        workflowCompatibility: {
-                            ...current.workflowCompatibility,
-                            requiredWorkflowVariables: Array.from(
+                        runtime: {
+                            ...current.runtime,
+                            requiredInputs: Array.from(
                                 new Set([
-                                    ...current.workflowCompatibility.requiredWorkflowVariables,
+                                    ...current.runtime.requiredInputs,
                                     "statement.period.from",
                                     "statement.period.to",
                                 ]),

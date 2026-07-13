@@ -501,8 +501,8 @@ export function UsersTable({ users, roles, permissions }: UsersTableProps) {
                 </TabsList>
 
                 <TabsContent value="users">
-                    <Card>
-                        <CardHeader className="flex flex-col gap-4">
+                    <section className="flex flex-col gap-4">
+                        <div className="flex flex-col gap-4">
                             <div className="flex flex-col gap-1">
                                 <CardTitle>Users</CardTitle>
                                 <CardDescription>
@@ -524,8 +524,8 @@ export function UsersTable({ users, roles, permissions }: UsersTableProps) {
                                     />
                                 </div>
                             </div>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-4">
+                        </div>
+                        <div className="flex flex-col gap-4">
                             <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3 py-2">
                                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">User directory</p>
                                 <Badge variant="outline">{filteredUsers.length} records</Badge>
@@ -624,8 +624,8 @@ export function UsersTable({ users, roles, permissions }: UsersTableProps) {
                                     )}
                                 </TableBody>
                             </Table>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </section>
                 </TabsContent>
 
                 <TabsContent value="roles">

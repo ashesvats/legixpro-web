@@ -16,6 +16,12 @@ export type StoredFileResult = {
   mimeType: string;
 };
 
+type StoreBufferInput = {
+  buffer: Buffer;
+  extension: string;
+  mimeType: string;
+};
+
 function sanitizeExtension(name: string): string {
   const ext = path.extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '');
   return ext;
@@ -55,6 +61,34 @@ export async function storeUploadedFile(input: StoreFileInput): Promise<StoredFi
     extension,
     checksum,
     mimeType: input.file.type || 'application/octet-stream',
+  };
+}
+
+export async function storeGeneratedBuffer(input: StoreBufferInput): Promise<StoredFileResult> {
+  await ensureStorageRoot();
+
+  const normalizedExtension = input.extension.startsWith('.') ? input.extension : `.${input.extension}`;
+  const extension = sanitizeExtension(normalizedExtension);
+  const now = new Date();
+  const year = String(now.getUTCFullYear());
+  const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const relativeDir = path.join(year, month);
+  const filename = `${randomUUID()}${extension}`;
+  const storagePath = path.join(relativeDir, filename);
+  const absolutePath = resolveStoredFileAbsolutePath(storagePath);
+
+  await mkdir(path.dirname(absolutePath), { recursive: true });
+  await writeFile(absolutePath, input.buffer);
+
+  const checksum = createHash('sha256').update(input.buffer).digest('hex');
+  const fileStats = await stat(absolutePath);
+
+  return {
+    storagePath,
+    sizeBytes: fileStats.size,
+    extension,
+    checksum,
+    mimeType: input.mimeType,
   };
 }
 

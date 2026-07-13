@@ -40,6 +40,14 @@
         "description": "Approve templates for publishing."
     },
     {
+        "name": "workflows:view",
+        "description": "View workflow definitions, runs, and editor state."
+    },
+    {
+        "name": "workflows:manage",
+        "description": "Create, edit, publish, and manage workflows."
+    },
+    {
         "name": "accounts:view",
         "description": "View assigned banking accounts."
     },

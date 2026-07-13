@@ -15,7 +15,6 @@ export type StatementEditorTabId =
     | "dataContract"
     | "audience"
     | "runtime"
-    | "workflow"
     | "validation";
 
 export type EditorCatalogOption = {

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { StorageFileSelectorHost } from "@/components/files/StorageFileSelectorHost";
+import { TooltipProvider } from "@/components/ui/tooltip"
 
 const dmSansHeading = DM_Sans({ subsets: ['latin'], variable: '--font-heading' });
 
@@ -33,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("h-full", "antialiased", geistSans.variable, geistMono.variable, "font-sans", figtree.variable, dmSansHeading.variable)}
+      className={cn("antialiased", geistSans.variable, geistMono.variable, "font-sans", figtree.variable, dmSansHeading.variable)}
       suppressHydrationWarning
     >
       <body><ThemeProvider
@@ -41,7 +42,7 @@ export default function RootLayout({
         enableSystem
         disableTransitionOnChange
       >
-        {children}
+        <TooltipProvider>{children}</TooltipProvider>
         <StorageFileSelectorHost />
         <Toaster richColors />
       </ThemeProvider></body>

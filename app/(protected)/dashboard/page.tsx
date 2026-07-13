@@ -1,15 +1,15 @@
-import Link from 'next/link';
-import { requireAccessPolicy } from '@/lib/auth';
-import { Badge } from '@/components/ui/badge';
-import { ACCESS_POLICIES } from '@/lib/rbac/policies';
+import Link from 'next/link'
+
+import { requireAccessPolicy } from '@/lib/auth'
+import { ACCESS_POLICIES } from '@/lib/rbac/policies'
 import {
     Card,
     CardContent,
     CardDescription,
     CardHeader,
     CardTitle,
-} from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+} from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 import {
     UserMultiple02Icon,
     UserGroupIcon,
@@ -17,24 +17,29 @@ import {
     TransactionIcon,
     FolderFileStorageIcon,
     Settings01Icon,
-} from '@hugeicons/core-free-icons';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator, BreadcrumbPage } from '@/components/ui/breadcrumb';
-import { SidebarTrigger } from '@/components/ui/sidebar';
+} from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+} from '@/components/ui/breadcrumb'
+import { SidebarTrigger } from '@/components/ui/sidebar'
 
 type NavItem = {
-    href: string;
-    label: string;
-    description: string;
-    icon: typeof UserMultiple02Icon;
-    badgeLabel?: string;
-};
+    href: string
+    label: string
+    description: string
+    icon: typeof UserMultiple02Icon
+    badgeLabel?: string
+}
 
 type QuickActionSection = {
-    title: string;
-    description: string;
-    items: NavItem[];
-};
+    title: string
+    description: string
+    items: NavItem[]
+}
 
 const CORE_NAV_ITEMS: NavItem[] = [
     {
@@ -67,7 +72,7 @@ const CORE_NAV_ITEMS: NavItem[] = [
         description: 'Browse the private file catalog and manage access',
         icon: FolderFileStorageIcon,
     },
-];
+]
 
 const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
     {
@@ -91,7 +96,7 @@ const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
         icon: TransactionIcon,
         badgeLabel: 'Communication Template',
     },
-];
+]
 
 const QUICK_ACTION_SECTIONS: QuickActionSection[] = [
     {
@@ -104,127 +109,134 @@ const QUICK_ACTION_SECTIONS: QuickActionSection[] = [
         description: 'Manage message templates by delivery channel and reuse customer-level field mappings.',
         items: COMMUNICATION_TEMPLATE_ITEMS,
     },
-];
+]
 
 export default async function DashboardPage() {
-    const session = await requireAccessPolicy(ACCESS_POLICIES.pages.dashboard);
+    const session = await requireAccessPolicy(ACCESS_POLICIES.pages.dashboard)
     const formatter = new Intl.DateTimeFormat('en-US', {
         dateStyle: 'medium',
         timeStyle: 'short',
-    });
+    })
 
     return (
         <>
-            <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-                <div className="flex items-center gap-2 px-4">
-                    <SidebarTrigger className="-ml-1" />
+            <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 backdrop-blur">
+                <div className="flex flex-1 items-center gap-2 px-3">
+                    <SidebarTrigger />
                     <Separator
                         orientation="vertical"
                         className="mr-2 data-[orientation=vertical]:h-4"
                     />
                     <Breadcrumb>
                         <BreadcrumbList>
-                            <BreadcrumbItem className="hidden md:block">
-                                <BreadcrumbLink href="#">
-                                    Build Your Application
-                                </BreadcrumbLink>
-                            </BreadcrumbItem>
-                            <BreadcrumbSeparator className="hidden md:block" />
                             <BreadcrumbItem>
-                                <BreadcrumbPage>Data Fetching</BreadcrumbPage>
+                                <BreadcrumbPage className="line-clamp-1">
+                                    Dashboard
+                                </BreadcrumbPage>
                             </BreadcrumbItem>
                         </BreadcrumbList>
                     </Breadcrumb>
                 </div>
             </header>
 
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-
-
-                <section className="flex flex-col gap-4">
-                    <div className="flex flex-col gap-1">
-                        <h2 className="font-heading text-2xl font-medium text-foreground">Quick access</h2>
-                        <p className="max-w-3xl text-sm text-muted-foreground">
-                            Jump into core workspace modules and communication template channels.
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col gap-8">
-                        {QUICK_ACTION_SECTIONS.map((section) => (
-                            <div key={section.title} className="flex flex-col gap-4">
-                                <div className="flex flex-col gap-1">
-                                    <h3 className="font-heading text-xl font-medium text-foreground">{section.title}</h3>
-                                    <p className="max-w-3xl text-sm text-muted-foreground">{section.description}</p>
-                                </div>
-
-                                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                                    {section.items.map((item) => (
-                                        <Link key={item.href} href={item.href} className="group block h-full">
-                                            <Card className="h-full border-border/80 transition group-hover:border-primary/40 group-hover:shadow-sm">
-                                                <CardHeader className="gap-4">
-                                                    <div className="flex items-start justify-between gap-3">
-                                                        <div className="flex size-11 items-center justify-center rounded-2xl bg-muted text-primary transition-colors group-hover:bg-primary/10">
-                                                            <HugeiconsIcon icon={item.icon} size={20} />
-                                                        </div>
-                                                        <Badge variant="secondary">{item.badgeLabel ?? 'Module'}</Badge>
-                                                    </div>
-                                                    <div className="flex flex-col gap-2">
-                                                        <CardTitle className="text-xl">{item.label}</CardTitle>
-                                                        <CardDescription>{item.description}</CardDescription>
-                                                    </div>
-                                                </CardHeader>
-                                            </Card>
-                                        </Link>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+                <section className="mx-auto flex w-full max-w-7xl flex-col gap-2">
+                    <p className="text-sm font-medium text-primary">LedgixPro workspace</p>
+                    <h1 className="font-heading text-3xl font-medium tracking-tight text-foreground">
+                        Operations dashboard
+                    </h1>
+                    <p className="max-w-2xl text-sm text-muted-foreground">
+                        Open the tools you use to manage customers, statements, transactions, files, and communications.
+                    </p>
                 </section>
 
-                <Card className="border-border/80">
-                    <CardHeader>
-                        <CardTitle>Access summary</CardTitle>
-                        <CardDescription>
-                            A concise view of the authenticated account behind this dashboard.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-4">
-                        <div className="grid gap-4 md:grid-cols-3">
-                            <SessionField label="Account email" value={session.user.email} supportingText="Primary sign-in identity" />
+                <section className="mx-auto grid w-full max-w-7xl gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+                    <Card className="border-border/70 bg-muted/30">
+                        <CardHeader>
+                            <CardTitle>Quick access</CardTitle>
+                            <CardDescription>
+                                Jump directly into the platform modules and communication channels.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-3 sm:grid-cols-2">
+                            {QUICK_ACTION_SECTIONS.flatMap((section) => section.items).map((item) => (
+                                <Link
+                                    key={item.href + item.label}
+                                    href={item.href}
+                                    className="group flex items-center gap-3 rounded-xl border bg-background px-4 py-3 transition-colors hover:border-primary/40 hover:bg-primary/3"
+                                >
+                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-primary transition-colors group-hover:bg-primary/10">
+                                        <HugeiconsIcon icon={item.icon} size={19} />
+                                    </span>
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-sm font-medium text-foreground">
+                                            {item.label}
+                                        </span>
+                                        <span className="block truncate text-xs text-muted-foreground">
+                                            {item.description}
+                                        </span>
+                                    </span>
+                                </Link>
+                            ))}
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Account</CardTitle>
+                            <CardDescription>Authenticated workspace access.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-col gap-4">
+                            <SessionField label="Account email" value={session.user.email} />
                             <SessionField
                                 label="Access roles"
                                 value={session.roles.join(', ') || 'No roles assigned'}
-                                supportingText="Role set applied across workspace modules"
                             />
                             <SessionField
                                 label="Session expiry"
                                 value={formatter.format(session.expiresAt)}
-                                supportingText="Refresh or re-authenticate after expiry"
                             />
-                        </div>
-                        <Separator />
-                        <p className="text-sm text-muted-foreground">
-                            This dashboard is intended to be the operational entry point for the platform, with shared header navigation and role-aware summaries surfaced first.
-                        </p>
-                    </CardContent>
-                </Card>
-            </div></>
-    );
+                        </CardContent>
+                    </Card>
+                </section>
+
+                <section className="mx-auto grid w-full max-w-7xl gap-4 md:grid-cols-2">
+                    {QUICK_ACTION_SECTIONS.map((section) => (
+                        <Card key={section.title}>
+                            <CardHeader>
+                                <CardTitle className="text-base">{section.title}</CardTitle>
+                                <CardDescription>{section.description}</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex flex-col gap-2">
+                                {section.items.slice(0, 3).map((item) => (
+                                    <Link
+                                        key={item.href + item.label}
+                                        href={item.href}
+                                        className="flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted"
+                                    >
+                                        <span>{item.label}</span>
+                                        <span className="text-xs text-muted-foreground">Open</span>
+                                    </Link>
+                                ))}
+                            </CardContent>
+                        </Card>
+                    ))}
+                </section>
+            </main>
+        </>
+    )
 }
 
 type SessionFieldProps = {
-    label: string;
-    value: string;
-    supportingText?: string;
-};
+    label: string
+    value: string
+}
 
-function SessionField({ label, value, supportingText }: SessionFieldProps) {
+function SessionField({ label, value }: SessionFieldProps) {
     return (
-        <div className="flex flex-col gap-1 rounded-2xl border bg-muted/20 px-4 py-4">
-            <p className="text-sm text-muted-foreground">{label}</p>
-            <p className="text-sm font-medium text-foreground">{value}</p>
-            {supportingText ? <p className="text-sm text-muted-foreground">{supportingText}</p> : null}
+        <div className="flex flex-col gap-1 rounded-xl border bg-muted/20 px-3 py-3">
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="wrap-break-word text-sm font-medium text-foreground">{value}</p>
         </div>
-    );
+    )
 }

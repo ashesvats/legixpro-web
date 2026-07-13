@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { blankTemplate, sampleData } from "./samples";
 import { customerFields, transactionFields } from "@/config/template-fields";
+import { blankTemplate, sampleData } from "./samples";
 import { parseDsl } from "./dsl/parser";
 import type { Diagnostic, DslAst, DslNode } from "./dsl/types";
 import { validateAst } from "./dsl/validator";
@@ -34,7 +34,6 @@ export type StatementTemplateDefinition = {
         };
         statementPeriod: {
             required: boolean;
-            mode: "date_range" | "month" | "workflow_input";
         };
         components: {
             transactionTable: {
@@ -46,17 +45,6 @@ export type StatementTemplateDefinition = {
     audienceScope: {
         customerFilterRef: string | null;
         transactionFilterRef: string | null;
-        requiresCustomerFilter: boolean;
-        requiresTransactionFilter: boolean;
-        joinRule: {
-            customerField: string;
-            transactionField: string;
-        };
-        statementPeriodRule: {
-            type: "workflow_input" | "template_fixed" | "custom";
-            mode: "date_range" | "month";
-        };
-        eligibilityRules: string[];
     };
     runtime: {
         pdfPasswordTemplate: string;
@@ -65,16 +53,6 @@ export type StatementTemplateDefinition = {
         requiredInputs: string[];
         artifacts: Array<"pdf" | "summary_json">;
         dataAvailabilityPreconditions: string[];
-    };
-    workflowCompatibility: {
-        deliveryChannels: Array<"email" | "sms" | "whatsapp">;
-        communicationTemplateBindings: {
-            email: string | null;
-            sms: string | null;
-            whatsapp: string | null;
-        };
-        outputVariables: string[];
-        requiredWorkflowVariables: string[];
     };
     preview: {
         sampleCustomerId: string | null;
@@ -91,8 +69,7 @@ export type StatementTemplateDefinitionValidationCategory =
     | "layout"
     | "dataContract"
     | "audience"
-    | "runtime"
-    | "workflow";
+    | "runtime";
 
 export type StatementTemplateDefinitionIssue = {
     category: StatementTemplateDefinitionValidationCategory;
@@ -137,7 +114,6 @@ const statementTemplateDefinitionSchema: z.ZodType<StatementTemplateDefinition> 
         }),
         statementPeriod: z.object({
             required: z.boolean(),
-            mode: z.enum(["date_range", "month", "workflow_input"]),
         }),
         components: z.object({
             transactionTable: z.object({
@@ -149,17 +125,6 @@ const statementTemplateDefinitionSchema: z.ZodType<StatementTemplateDefinition> 
     audienceScope: z.object({
         customerFilterRef: z.string().cuid().nullable(),
         transactionFilterRef: z.string().cuid().nullable(),
-        requiresCustomerFilter: z.boolean(),
-        requiresTransactionFilter: z.boolean(),
-        joinRule: z.object({
-            customerField: z.string().min(1),
-            transactionField: z.string().min(1),
-        }),
-        statementPeriodRule: z.object({
-            type: z.enum(["workflow_input", "template_fixed", "custom"]),
-            mode: z.enum(["date_range", "month"]),
-        }),
-        eligibilityRules: z.array(z.string()),
     }),
     runtime: z.object({
         pdfPasswordTemplate: z.string(),
@@ -168,16 +133,6 @@ const statementTemplateDefinitionSchema: z.ZodType<StatementTemplateDefinition> 
         requiredInputs: z.array(z.string()),
         artifacts: z.array(z.enum(["pdf", "summary_json"])),
         dataAvailabilityPreconditions: z.array(z.string()),
-    }),
-    workflowCompatibility: z.object({
-        deliveryChannels: z.array(z.enum(["email", "sms", "whatsapp"])),
-        communicationTemplateBindings: z.object({
-            email: z.string().cuid().nullable(),
-            sms: z.string().cuid().nullable(),
-            whatsapp: z.string().nullable(),
-        }),
-        outputVariables: z.array(z.string()),
-        requiredWorkflowVariables: z.array(z.string()),
     }),
     preview: z.object({
         sampleCustomerId: z.string().cuid().nullable(),
@@ -346,7 +301,6 @@ export function createDefaultStatementTemplateDefinition(input?: {
             },
             statementPeriod: {
                 required: false,
-                mode: "date_range",
             },
             components: {
                 transactionTable: {
@@ -358,17 +312,6 @@ export function createDefaultStatementTemplateDefinition(input?: {
         audienceScope: {
             customerFilterRef: null,
             transactionFilterRef: null,
-            requiresCustomerFilter: false,
-            requiresTransactionFilter: false,
-            joinRule: {
-                customerField: "uid",
-                transactionField: "customerUid",
-            },
-            statementPeriodRule: {
-                type: "workflow_input",
-                mode: "date_range",
-            },
-            eligibilityRules: [],
         },
         runtime: {
             pdfPasswordTemplate: input?.pdfPasswordTemplate ?? "",
@@ -377,16 +320,6 @@ export function createDefaultStatementTemplateDefinition(input?: {
             requiredInputs: [],
             artifacts: ["pdf"],
             dataAvailabilityPreconditions: [],
-        },
-        workflowCompatibility: {
-            deliveryChannels: [],
-            communicationTemplateBindings: {
-                email: null,
-                sms: null,
-                whatsapp: null,
-            },
-            outputVariables: ["artifact.statementPdfUrl"],
-            requiredWorkflowVariables: [],
         },
         preview: {
             sampleCustomerId: null,
@@ -427,6 +360,35 @@ export function syncDefinitionWithDsl(definition: StatementTemplateDefinition): 
     };
 }
 
+type LegacyTemplateDefinition = {
+    dataContract?: {
+        statementPeriod?: {
+            required?: boolean;
+        };
+    };
+    audienceScope?: {
+        customerFilterRef?: string | null;
+        transactionFilterRef?: string | null;
+    };
+    runtime?: {
+        pdfPasswordTemplate?: string;
+        storageFolderTemplate?: string;
+        pdfOption?: StatementTemplateDefinition["runtime"]["pdfOption"];
+        requiredInputs?: string[];
+        artifacts?: Array<StatementTemplateDefinition["runtime"]["artifacts"][number]>;
+        dataAvailabilityPreconditions?: string[];
+    };
+    preview?: {
+        sampleCustomerId?: string | null;
+        sampleTransactionFilterId?: string | null;
+        sampleStatementPeriod?: {
+            from?: string;
+            to?: string;
+        };
+        sampleData?: string;
+    };
+};
+
 export function migrateLegacyTemplateToDefinition(input: {
     source: string;
     dataSource: string;
@@ -437,9 +399,67 @@ export function migrateLegacyTemplateToDefinition(input: {
         return syncDefinitionWithDsl(parsedDefinition.data);
     }
 
-    return createDefaultStatementTemplateDefinition({
+    const nextDefinition = createDefaultStatementTemplateDefinition({
         dsl: input.source,
         sampleDataSource: input.dataSource,
+    });
+
+    if (!input.definition || typeof input.definition !== "object" || Array.isArray(input.definition)) {
+        return nextDefinition;
+    }
+
+    const legacy = input.definition as LegacyTemplateDefinition;
+
+    return syncDefinitionWithDsl({
+        ...nextDefinition,
+        dataContract: {
+            ...nextDefinition.dataContract,
+            statementPeriod: {
+                required: typeof legacy.dataContract?.statementPeriod?.required === "boolean"
+                    ? legacy.dataContract.statementPeriod.required
+                    : nextDefinition.dataContract.statementPeriod.required,
+            },
+        },
+        audienceScope: {
+            customerFilterRef: typeof legacy.audienceScope?.customerFilterRef === "string" ? legacy.audienceScope.customerFilterRef : null,
+            transactionFilterRef: typeof legacy.audienceScope?.transactionFilterRef === "string" ? legacy.audienceScope.transactionFilterRef : null,
+        },
+        runtime: {
+            pdfPasswordTemplate: typeof legacy.runtime?.pdfPasswordTemplate === "string"
+                ? legacy.runtime.pdfPasswordTemplate
+                : nextDefinition.runtime.pdfPasswordTemplate,
+            storageFolderTemplate: typeof legacy.runtime?.storageFolderTemplate === "string"
+                ? legacy.runtime.storageFolderTemplate
+                : nextDefinition.runtime.storageFolderTemplate,
+            pdfOption:
+                legacy.runtime?.pdfOption === "standard" || legacy.runtime?.pdfOption === "high-quality" || legacy.runtime?.pdfOption === "compressed"
+                    ? legacy.runtime.pdfOption
+                    : nextDefinition.runtime.pdfOption,
+            requiredInputs: Array.isArray(legacy.runtime?.requiredInputs)
+                ? uniq(legacy.runtime.requiredInputs.filter((value): value is string => typeof value === "string"))
+                : nextDefinition.runtime.requiredInputs,
+            artifacts: Array.isArray(legacy.runtime?.artifacts)
+                ? legacy.runtime.artifacts.filter(
+                      (value): value is StatementTemplateDefinition["runtime"]["artifacts"][number] => value === "pdf" || value === "summary_json",
+                  )
+                : nextDefinition.runtime.artifacts,
+            dataAvailabilityPreconditions: Array.isArray(legacy.runtime?.dataAvailabilityPreconditions)
+                ? uniq(legacy.runtime.dataAvailabilityPreconditions.filter((value): value is string => typeof value === "string"))
+                : nextDefinition.runtime.dataAvailabilityPreconditions,
+        },
+        preview: {
+            sampleCustomerId: typeof legacy.preview?.sampleCustomerId === "string" ? legacy.preview.sampleCustomerId : null,
+            sampleTransactionFilterId: typeof legacy.preview?.sampleTransactionFilterId === "string" ? legacy.preview.sampleTransactionFilterId : null,
+            sampleStatementPeriod: {
+                from: typeof legacy.preview?.sampleStatementPeriod?.from === "string"
+                    ? legacy.preview.sampleStatementPeriod.from
+                    : nextDefinition.preview.sampleStatementPeriod.from,
+                to: typeof legacy.preview?.sampleStatementPeriod?.to === "string"
+                    ? legacy.preview.sampleStatementPeriod.to
+                    : nextDefinition.preview.sampleStatementPeriod.to,
+            },
+            sampleData: typeof legacy.preview?.sampleData === "string" ? legacy.preview.sampleData : nextDefinition.preview.sampleData,
+        },
     });
 }
 
@@ -490,27 +510,11 @@ export function validateStatementTemplateDefinition(
         });
     }
 
-    if (definition.audienceScope.requiresCustomerFilter && !definition.audienceScope.customerFilterRef) {
+    if (definition.audienceScope.transactionFilterRef && !definition.audienceScope.customerFilterRef) {
         issues.push({
             category: "audience",
             severity: "error",
-            message: "Audience scope requires a customer filter, but none is selected.",
-        });
-    }
-
-    if (definition.audienceScope.requiresTransactionFilter && !definition.audienceScope.transactionFilterRef) {
-        issues.push({
-            category: "audience",
-            severity: "error",
-            message: "Audience scope requires a transaction filter, but none is selected.",
-        });
-    }
-
-    if (!definition.audienceScope.joinRule.customerField || !definition.audienceScope.joinRule.transactionField) {
-        issues.push({
-            category: "audience",
-            severity: "error",
-            message: "Audience scope must define both sides of the customer-to-transaction join rule.",
+            message: "Select a customer filter before attaching a transaction filter so both scopes stay aligned.",
         });
     }
 
@@ -530,32 +534,6 @@ export function validateStatementTemplateDefinition(
                     message: `Unsupported runtime variable "${path}" in interpolated template.`,
                 });
             }
-        }
-    }
-
-    for (const channel of definition.workflowCompatibility.deliveryChannels) {
-        if (channel === "email" && !definition.workflowCompatibility.communicationTemplateBindings.email) {
-            issues.push({
-                category: "workflow",
-                severity: "warning",
-                message: "Email delivery is enabled without an email template binding.",
-            });
-        }
-
-        if (channel === "sms" && !definition.workflowCompatibility.communicationTemplateBindings.sms) {
-            issues.push({
-                category: "workflow",
-                severity: "warning",
-                message: "SMS delivery is enabled without an SMS template binding.",
-            });
-        }
-
-        if (channel === "whatsapp" && !definition.workflowCompatibility.communicationTemplateBindings.whatsapp) {
-            issues.push({
-                category: "workflow",
-                severity: "warning",
-                message: "WhatsApp delivery is enabled without a WhatsApp template binding.",
-            });
         }
     }
 

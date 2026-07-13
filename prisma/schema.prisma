@@ -39,6 +39,62 @@ enum TemplateStatus {
   ARCHIVED
 }
 
+enum WorkflowStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum WorkflowRunMode {
+  DRY
+  LIVE
+}
+
+enum WorkflowRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkflowRunStepStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum CommunicationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum CommunicationRunStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum DeliveryLogStatus {
+  PENDING
+  ACCEPTED
+  SKIPPED
+  FAILED
+}
+
+enum DeliveryProviderMode {
+  DUMMY
+}
+
+enum GeneratedArtifactKind {
+  PDF
+  SUMMARY_JSON
+}
+
 enum FileNodeType {
   FOLDER
   FILE
@@ -81,6 +137,8 @@ model User {
   updatedCustomerFilters     CustomerFilter[]      @relation("CustomerFilterUpdatedBy")
   createdTransactionFilters  TransactionFilter[]   @relation("TransactionFilterCreatedBy")
   updatedTransactionFilters  TransactionFilter[]   @relation("TransactionFilterUpdatedBy")
+  createdWorkflows           Workflow[]            @relation("WorkflowCreatedBy")
+  updatedWorkflows           Workflow[]            @relation("WorkflowUpdatedBy")
   uploadedFileNodes          FileNode[]            @relation("FileUploadedBy")
   fileAccessRules            FileNodeAccessRule[]  @relation("FileAccessRuleUser")
   fileAccessAudits           FileNodeAccessAudit[] @relation("FileAccessAuditUser")
@@ -109,6 +167,199 @@ model Template {
   @@index([updatedAt])
   @@index([createdByUserId])
   @@index([updatedByUserId])
+}
+
+model Workflow {
+  id              String         @id @default(cuid())
+  name            String
+  description     String?
+  status          WorkflowStatus @default(DRAFT)
+  definition      Json
+  editorState     Json
+  version         Int            @default(1)
+  publishedAt     DateTime?
+  createdByUserId String
+  updatedByUserId String
+  createdByUser   User           @relation("WorkflowCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser   User           @relation("WorkflowUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  runs            WorkflowRun[]
+  emailLogs       EmailLog[]
+  smsLogs         SmsLog[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status])
+  @@index([updatedAt])
+  @@index([createdByUserId])
+  @@index([updatedByUserId])
+}
+
+model WorkflowRun {
+  id             String            @id @default(cuid())
+  workflowId     String
+  workflow       Workflow          @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  mode           WorkflowRunMode
+  status         WorkflowRunStatus @default(PENDING)
+  triggerType    String
+  inputSnapshot  Json?
+  outputSnapshot Json?
+  errorSnapshot  Json?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  steps          WorkflowRunStep[]
+  communicationRuns CommunicationRun[]
+  generatedArtifacts GeneratedArtifact[]
+  emailLogs      EmailLog[]
+  smsLogs        SmsLog[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([workflowId, createdAt])
+  @@index([status, createdAt])
+}
+
+model WorkflowRunStep {
+  id             String                @id @default(cuid())
+  workflowRunId  String
+  workflowRun    WorkflowRun           @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  nodeId         String
+  nodeType       String
+  status         WorkflowRunStepStatus @default(PENDING)
+  inputSnapshot  Json?
+  outputSnapshot Json?
+  errorSnapshot  Json?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  communicationRuns CommunicationRun[]
+  generatedArtifacts GeneratedArtifact[]
+  emailLogs      EmailLog[]
+  smsLogs        SmsLog[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([workflowRunId, nodeId])
+  @@index([status, createdAt])
+}
+
+model CommunicationRun {
+  id                String                 @id @default(cuid())
+  workflowRunId     String
+  workflowRun       WorkflowRun            @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  workflowRunStepId String?
+  workflowRunStep   WorkflowRunStep?       @relation(fields: [workflowRunStepId], references: [id], onDelete: SetNull)
+  channel           CommunicationChannel
+  mode              WorkflowRunMode
+  status            CommunicationRunStatus @default(PENDING)
+  templateId        String?
+  recipientSnapshot Json?
+  payloadSnapshot   Json?
+  errorSnapshot     Json?
+  events            CommunicationRunEvent[]
+  emailLogs         EmailLog[]
+  smsLogs           SmsLog[]
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([workflowRunId, createdAt])
+  @@index([workflowRunStepId])
+  @@index([status, createdAt])
+}
+
+model CommunicationRunEvent {
+  id                 String           @id @default(cuid())
+  communicationRunId String
+  communicationRun   CommunicationRun @relation(fields: [communicationRunId], references: [id], onDelete: Cascade)
+  type               String
+  payload            Json?
+  createdAt          DateTime         @default(now())
+
+  @@index([communicationRunId, createdAt])
+}
+
+model EmailLog {
+  id                 String               @id @default(cuid())
+  workflowId         String
+  workflow           Workflow             @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowRunId      String
+  workflowRun        WorkflowRun          @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  workflowRunStepId  String?
+  workflowRunStep    WorkflowRunStep?     @relation(fields: [workflowRunStepId], references: [id], onDelete: SetNull)
+  communicationRunId String?
+  communicationRun   CommunicationRun?    @relation(fields: [communicationRunId], references: [id], onDelete: SetNull)
+  templateId         String?
+  customerId         String
+  customerUid        String
+  recipient          String?
+  status             DeliveryLogStatus    @default(PENDING)
+  isTestRun          Boolean              @default(false)
+  isDemo             Boolean              @default(false)
+  providerMode       DeliveryProviderMode @default(DUMMY)
+  requestPayload     Json?
+  renderedPayload    Json?
+  responsePayload    Json?
+  errorPayload       Json?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([workflowId, createdAt])
+  @@index([workflowRunId, createdAt])
+  @@index([workflowRunStepId])
+  @@index([communicationRunId])
+  @@index([status, createdAt])
+  @@index([isTestRun, createdAt])
+  @@index([isDemo, createdAt])
+}
+
+model SmsLog {
+  id                 String               @id @default(cuid())
+  workflowId         String
+  workflow           Workflow             @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowRunId      String
+  workflowRun        WorkflowRun          @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  workflowRunStepId  String?
+  workflowRunStep    WorkflowRunStep?     @relation(fields: [workflowRunStepId], references: [id], onDelete: SetNull)
+  communicationRunId String?
+  communicationRun   CommunicationRun?    @relation(fields: [communicationRunId], references: [id], onDelete: SetNull)
+  templateId         String?
+  customerId         String
+  customerUid        String
+  recipient          String?
+  status             DeliveryLogStatus    @default(PENDING)
+  isTestRun          Boolean              @default(false)
+  isDemo             Boolean              @default(false)
+  providerMode       DeliveryProviderMode @default(DUMMY)
+  requestPayload     Json?
+  renderedPayload    Json?
+  responsePayload    Json?
+  errorPayload       Json?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([workflowId, createdAt])
+  @@index([workflowRunId, createdAt])
+  @@index([workflowRunStepId])
+  @@index([communicationRunId])
+  @@index([status, createdAt])
+  @@index([isTestRun, createdAt])
+  @@index([isDemo, createdAt])
+}
+
+model GeneratedArtifact {
+  id                String                @id @default(cuid())
+  workflowRunId     String
+  workflowRun       WorkflowRun           @relation(fields: [workflowRunId], references: [id], onDelete: Cascade)
+  workflowRunStepId String?
+  workflowRunStep   WorkflowRunStep?      @relation(fields: [workflowRunStepId], references: [id], onDelete: SetNull)
+  nodeId            String
+  kind              GeneratedArtifactKind
+  fileNodeId        String?
+  fileNode          FileNode?             @relation(fields: [fileNodeId], references: [id], onDelete: SetNull)
+  metadata          Json?
+  createdAt         DateTime              @default(now())
+
+  @@index([workflowRunId, createdAt])
+  @@index([workflowRunStepId])
+  @@index([fileNodeId])
 }
 
 model EmailTemplate {
@@ -185,6 +436,7 @@ model FileNode {
 
   accessRules  FileNodeAccessRule[]
   accessAudits FileNodeAccessAudit[]
+  generatedArtifacts GeneratedArtifact[]
 
   @@unique([parentId, name])
   @@index([parentId, name])

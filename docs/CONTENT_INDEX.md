@@ -14,6 +14,11 @@
 | `docs/TEMPLATE.md` | High-level template authoring, features, tags, schema summary, version flow |
 | `docs/TEMPLATE_EDITOR.md` | Template editor internals, AST, parser pipeline, rendering integration |
 | `docs/STATEMENT_TEMPLATE_EDITOR_REFACTOR.md` | Target refactor design for statement templates as layout, data contract, audience mapping, and workflow-ready metadata |
+| `docs/WORKFLOW_NODE_EDITOR_GOAL.md` | Goal document and ordered implementation checklist for workflow JSON, node-based editor, dry runner, and future live execution |
+| `docs/WORKFLOW_TYPED_NODE_VALIDATION_PLAN.md` | Plan for typed workflow node IO validation, channel-specific communication nodes, migration, and publish-time compatibility checks |
+| `docs/WORKFLOWS.md` | Workflow module ownership split, semantic JSON schema, React Flow editor boundary, lifecycle, validation, and persistence |
+| `docs/DEMO_PLAN.md` | Demo readiness plan for statement templates, CSV data preparation, workflow dry runs, reports, scheduling boundaries, and gaps |
+| `docs/PHASE_2_IMPLEMENTATION_PLAN.md` | Phase 2 implementation handoff for transaction CSV import, account-type scope, scheduler choices, tests, and live-provider boundaries |
 | `docs/TEMPLATE_EDITOR_ADVANCE.md` | Advanced DSL or editor-extension work such as new tags, formatters, parser changes |
 | `docs/COMPONENT_ATTRIBUTES_EDITOR.md` | Detailed plan and implementation guide for component selection and the visual attributes editor UI |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |

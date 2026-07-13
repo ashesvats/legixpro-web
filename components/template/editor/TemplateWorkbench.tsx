@@ -47,7 +47,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AuthSession } from "@/lib/auth.types";
 import { cn } from "@/lib/utils";
 import { useTemplateEditorStore } from "@/stores/templateEditorStore";
-import { AudiencePanel, DataContractPanel, RuntimePanel, ValidationPanel, WorkflowCompatibilityPanel } from "./StructuredTemplatePanels";
+import { AudiencePanel, DataContractPanel, RuntimePanel, ValidationPanel } from "./StructuredTemplatePanels";
 import { TemplateEditorPreviewPane } from "./TemplateEditorPreviewPane";
 import { TemplateWorkbenchHeader } from "./TemplateWorkbenchHeader";
 import { buildTemplateVariableSections } from "./template-workbench.variables";
@@ -109,7 +109,6 @@ const editorTabs: Array<{ id: StatementEditorTabId; label: string; icon: typeof 
     { id: "dataContract", label: "Required Data", icon: CodeIcon },
     { id: "audience", label: "Who Gets It", icon: Search01Icon },
     { id: "runtime", label: "Output Settings", icon: Settings01Icon },
-    { id: "workflow", label: "Delivery Setup", icon: QrCodeIcon },
     { id: "validation", label: "Preview & Checks", icon: ValidationIcon },
 ];
 
@@ -734,10 +733,6 @@ export function TemplateWorkbench({
 
                 <TabsContent value="runtime" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
                     <RuntimePanel definition={definition} isEditing={isEditing} onDefinitionChange={setDefinition} />
-                </TabsContent>
-
-                <TabsContent value="workflow" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">
-                    <WorkflowCompatibilityPanel definition={definition} catalogs={catalogs} isEditing={isEditing} onDefinitionChange={setDefinition} />
                 </TabsContent>
 
                 <TabsContent value="validation" className="mt-0 h-full min-h-0 data-[state=inactive]:hidden">

@@ -23,7 +23,6 @@ The editor now persists a richer statement-template definition with these top-le
 - `dataContract`
 - `audienceScope`
 - `runtime`
-- `workflowCompatibility`
 - `preview`
 
 The runtime render contract remains intentionally minimal:
@@ -38,6 +37,11 @@ The runtime render contract remains intentionally minimal:
 Statement templates bind directly to the canonical `Customer` and `Transaction` rows exposed through `config/template-fields.ts`. There is no per-template data source configuration. Bank-specific CSV ingestion is the responsibility of the Forward Deployed Engineer; see `docs/APP_CUSTOMIZATION.md`.
 
 The current system is code-first. Templates are written in the LedgixPro HTML-like DSL and previewed through the template editor.
+
+Workflow ownership is intentionally separate from template ownership:
+
+- statement templates own layout, detected field contracts, saved audience filter references, and runtime PDF/output configuration
+- workflows own schedule, statement-period strategy, node orchestration, run mode, and execution history
 
 ## Template Schema Reference
 
@@ -132,10 +136,9 @@ Template-specific stack in the current implementation:
 The current editor is organized into these first-class tabs:
 
 - `Layout` — DSL authoring, insert menus, variable pickers, preview, and component inspector
-- `Data Contract` — auto-detected customer and transaction fields, optional advanced required-field overrides, transaction usage rules, and statement-period requirements
-- `Audience` — saved customer and transaction filter references plus filter requirements
+- `Data Contract` — auto-detected customer and transaction fields, optional advanced required-field overrides, transaction usage rules, and the statement-period-required runtime contract
+- `Audience` — saved customer and transaction filter references only
 - `Runtime` — password template, storage folder template, PDF profile, required inputs, and artifact declarations
-- `Workflow Compatibility` — delivery channels and communication-template bindings
 - `Preview & Validation` — sample statement period, sample preview JSON, and grouped validation results
 
 ## Authoring Rules

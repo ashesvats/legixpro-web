@@ -49,7 +49,7 @@ Current runtime flow:
 3. Sample JSON is parsed by `parseJsonData()`.
 4. DSL source is parsed by `parseDsl()`.
 5. `validateAst(ast, data)` adds semantic layout diagnostics.
-6. `validateStatementTemplateDefinition()` adds section-aware checks for data contract, audience, runtime, and workflow metadata.
+6. `validateStatementTemplateDefinition()` adds section-aware checks for data contract, audience references, and runtime metadata.
 7. When there are no layout errors, `lastGoodAst` is updated.
 8. `AstRenderer` renders the current AST or falls back to `lastGoodAst` if the current source is invalid.
 9. PDF export clones the preview DOM and exports rendered pages only.
@@ -205,9 +205,8 @@ The statement editor is now organized into these sections:
 
 - `Layout`
 - `Data Contract` — detected customer and transaction fields are derived from DSL references, with optional advanced overrides for extra required fields
-- `Audience` — saved filter references and filter requirements for statement execution
+- `Audience` — saved customer and transaction filter references only
 - `Runtime`
-- `Workflow Compatibility`
 - `Preview & Validation`
 
 Runtime settings that previously lived in client-only state now live in `definition.runtime`.

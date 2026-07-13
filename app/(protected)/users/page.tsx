@@ -1,52 +1,46 @@
-import Link from 'next/link';
 import { requireAccessPolicy } from '@/lib/auth';
 import { listPermissions, listUsers, listRoles } from '@/app/actions/user_actions';
-import { AppHeader } from '@/components/shared/AppHeader';
 import { UsersTable } from '@/components/users/UsersTable';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
-import { Badge } from '@/components/ui/badge';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { SecurityLockIcon, Tick02Icon, UserGroupIcon } from '@hugeicons/core-free-icons';
 import {
     Breadcrumb,
     BreadcrumbItem,
-    BreadcrumbLink,
     BreadcrumbList,
     BreadcrumbPage,
-    BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 
 export default async function UsersPage() {
-    const session = await requireAccessPolicy(ACCESS_POLICIES.pages.users);
+    await requireAccessPolicy(ACCESS_POLICIES.pages.users);
 
     const [users, roles, permissions] = await Promise.all([listUsers(), listRoles(), listPermissions()]);
     const activeUsers = users.filter((user) => user.isActive).length;
 
     return (
-        <div className="min-h-screen bg-background">
-            <div className="min-h-0 flex-1 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80  w-full px-4 py-1">
-                <div className="mx-auto w-full">
+        <div className="flex min-h-0 flex-1 flex-col bg-background">
+            <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background">
+                <div className="flex flex-1 items-center gap-2 px-3">
+                    <SidebarTrigger />
+                    <Separator
+                        orientation="vertical"
+                        className="mr-2 data-[orientation=vertical]:h-4"
+                    />
                     <Breadcrumb>
                         <BreadcrumbList>
                             <BreadcrumbItem>
-                                <BreadcrumbLink asChild>
-                                    <Link href="/dashboard">Dashboard</Link>
-                                </BreadcrumbLink>
-                            </BreadcrumbItem>
-                            <BreadcrumbSeparator />
-                            <BreadcrumbItem>
-                                <BreadcrumbPage>Users</BreadcrumbPage>
+                                <BreadcrumbPage className="line-clamp-1">Users</BreadcrumbPage>
                             </BreadcrumbItem>
                         </BreadcrumbList>
                     </Breadcrumb>
                 </div>
-            </div>
+            </header>
 
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8">
-
+            <main className="flex min-h-0 flex-1 flex-col gap-6 px-4 py-6 lg:px-6">
                 <div className="flex flex-col gap-2">
-                    <Badge variant="secondary" className="w-fit">Administration</Badge>
                     <h1 className="font-heading text-3xl font-medium text-foreground">User management</h1>
                     <p className="max-w-3xl text-sm text-muted-foreground">
                         Create user accounts, manage role assignments, and control account status from a single admin view.
@@ -60,7 +54,7 @@ export default async function UsersPage() {
                 </div>
 
                 <UsersTable users={users} roles={roles} permissions={permissions} />
-            </div>
+            </main>
         </div>
     );
 }

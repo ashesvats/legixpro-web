@@ -10,6 +10,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  SidebarSeparator,
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -23,36 +24,38 @@ import {
   LayoutTable01Icon,
   File01Icon,
   TransactionIcon,
+  Share08Icon,
 } from "@hugeicons/core-free-icons"
+import { NavResourceList } from "./nav-resource-list"
 
-// This is sample data.
+type AppSidebarUser = {
+  name: string
+  email: string
+  avatar: string
+}
+
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
   teams: [
     {
-      name: "Ledgix Pro",
+      name: "LedgixPro",
       logo: (
         <HugeiconsIcon icon={LayoutBottomIcon} strokeWidth={2} />
       ),
-      plan: "Enterprise",
+      plan: "Statement Ops",
     },
     {
-      name: "Ledgix Pro",
+      name: "Demo Bank",
       logo: (
         <HugeiconsIcon icon={AudioWave01Icon} strokeWidth={2} />
       ),
-      plan: "Startup",
+      plan: "Current/Savings",
     },
     {
-      name: "Go Futururm",
+      name: "Sandbox",
       logo: (
         <HugeiconsIcon icon={CommandIcon} strokeWidth={2} />
       ),
-      plan: "Free",
+      plan: "Demo",
     },
   ],
   navMain: [
@@ -93,6 +96,23 @@ const data = {
       ),
     },
     {
+      title: "Workflows",
+      url: "/workflows",
+      icon: (
+        <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />
+      ),
+      items: [
+        {
+          title: "Builder",
+          url: "/workflows",
+        },
+        {
+          title: "Reports",
+          url: "/workflows/reports",
+        },
+      ],
+    },
+    {
       title: "Files",
       url: "/files",
       icon: (
@@ -121,19 +141,73 @@ const data = {
       ],
     },
   ],
+  templates: [
+    {
+      name: "Monthly Statement",
+      url: "/statement-template",
+      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
+    },
+    {
+      name: "Current Account Report",
+      url: "/statement-template",
+      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
+    },
+    {
+      name: "Savings Account Report",
+      url: "/statement-template",
+      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
+    },
+  ],
+  workflows: [
+    {
+      name: "Monthly Statement Delivery",
+      url: "/workflows",
+      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
+    },
+    {
+      name: "Email Statement Campaign",
+      url: "/workflows",
+      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
+    },
+    {
+      name: "SMS Statement Reminders",
+      url: "/workflows",
+      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
+    },
+  ],
 }
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({
+  user,
+  ...props
+}: React.ComponentProps<typeof Sidebar> & { user: AppSidebarUser }) {
   return (
-    <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
+    <Sidebar
+      collapsible="icon"
+      variant="sidebar"
+      {...props}
+    >
+      <SidebarHeader >
         <TeamSwitcher teams={data.teams} />
+        <SidebarSeparator className="mx-0" />
+        <NavMain items={data.navMain} />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <NavResourceList
+          title="Templates"
+          items={data.templates}
+          moreHref="/statement-template"
+          moreLabel="Templates"
+        />
+        <NavResourceList
+          title="Workflows"
+          items={data.workflows}
+          moreHref="/workflows"
+          moreLabel="Workflows"
+        />
       </SidebarContent>
-      <SidebarFooter>
-        <NavUser user={data.user} />
+      <SidebarFooter className="px-3 pb-3 pt-2">
+        <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

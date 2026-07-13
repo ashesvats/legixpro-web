@@ -3,6 +3,16 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/password";
 import type { CustomerFilterDefinition } from "../components/customers/customer-filters";
+import type { TransactionFilterDefinition } from "../components/transactions/transaction-filters";
+import {
+  createDefaultStatementTemplateDefinition,
+  serializeTemplateDefinitionForPersistence,
+} from "../components/template/editor/statement-template-definition";
+import { sampleTemplate } from "../components/template/editor/samples";
+import { renderEmailTemplateSource } from "../lib/email-templates/render";
+import type { EmailTemplateTemplateVariableDefinition } from "../lib/email-templates/variables";
+import { renderSmsTemplateSource } from "../lib/sms-templates/render";
+import type { SmsTemplateTemplateVariableDefinition } from "../lib/sms-templates/variables";
 import { seedData, type SeedUser } from "./seed_data";
 import { loadCustomerCsv, loadTransactionCsv } from "./seed_data/customers-csv";
 
@@ -200,7 +210,18 @@ function toJsonValue(value?: Record<string, unknown>): Prisma.InputJsonValue | u
 
 async function wipeDatabase(): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.emailLog.deleteMany();
+    await tx.smsLog.deleteMany();
+    await tx.communicationRunEvent.deleteMany();
+    await tx.communicationRun.deleteMany();
+    await tx.generatedArtifact.deleteMany();
+    await tx.workflowRunStep.deleteMany();
+    await tx.workflowRun.deleteMany();
+    await tx.workflow.deleteMany();
+    await tx.emailTemplate.deleteMany();
+    await tx.smsTemplate.deleteMany();
     await tx.transaction.deleteMany();
+    await tx.transactionFilter.deleteMany();
     await tx.customerLabel.deleteMany();
     await tx.customer.deleteMany();
     await tx.customerFilter.deleteMany();
@@ -304,17 +325,18 @@ async function seedCustomerLabels(): Promise<Record<string, string>> {
 async function seedCustomerFilters(
   labelIdByName: Record<string, string>,
   userIdByEmail: Record<string, string>,
-): Promise<void> {
+): Promise<Record<string, string>> {
   const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
   const adminEmail = adminSeed
     ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
     : undefined;
   const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+  const customerFilterIdByName: Record<string, string> = {};
 
   for (const filterSeed of customerFilterSeeds) {
     const definition = filterSeed.definition(labelIdByName);
 
-    await prisma.customerFilter.create({
+    const filter = await prisma.customerFilter.create({
       data: {
         name: filterSeed.name,
         description: filterSeed.description,
@@ -323,7 +345,244 @@ async function seedCustomerFilters(
         updatedByUserId: adminUserId,
       },
     });
+
+    customerFilterIdByName[filter.name] = filter.id;
   }
+
+  const demoFilterDefinition: CustomerFilterDefinition = {
+    version: 1,
+    root: {
+      type: "group",
+      operator: "and",
+      conditions: [
+        {
+          type: "boolean",
+          field: "emailOpted",
+          operator: "is",
+          value: true,
+        },
+        {
+          type: "boolean",
+          field: "mobileOpted",
+          operator: "is",
+          value: true,
+        },
+        {
+          type: "boolean",
+          field: "deliveryOpted",
+          operator: "is",
+          value: true,
+        },
+      ],
+    },
+  };
+
+  const demoFilter = await prisma.customerFilter.create({
+    data: {
+      name: "Demo Statement Recipients",
+      description: "Customers with email, SMS, and delivery consent for the polished statement demo.",
+      definition: demoFilterDefinition,
+      createdByUserId: adminUserId,
+      updatedByUserId: adminUserId,
+    },
+  });
+
+  customerFilterIdByName[demoFilter.name] = demoFilter.id;
+
+  return customerFilterIdByName;
+}
+
+async function seedDemoTransactionFilter(
+  customerFilterIdByName: Record<string, string>,
+  userIdByEmail: Record<string, string>,
+): Promise<Record<string, string>> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+  const demoCustomerFilterId = customerFilterIdByName["Demo Statement Recipients"];
+
+  if (!demoCustomerFilterId) {
+    throw new Error("Missing demo customer filter ID.");
+  }
+
+  const definition: TransactionFilterDefinition = {
+    version: 1,
+    transactionDate: {
+      field: "transactionDate",
+      operator: "between",
+      value: {
+        from: "2026-01-01",
+        to: "2026-01-31",
+      },
+    },
+  };
+
+  const filter = await prisma.transactionFilter.create({
+    data: {
+      name: "Demo January 2026 Statement Transactions",
+      description: "January 2026 transaction window for the polished current/savings statement demo.",
+      customerFilterId: demoCustomerFilterId,
+      definition,
+      createdByUserId: adminUserId,
+      updatedByUserId: adminUserId,
+    },
+  });
+
+  return {
+    [filter.name]: filter.id,
+  };
+}
+
+async function seedDemoCommunicationTemplates(userIdByEmail: Record<string, string>): Promise<void> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? userIdByEmail[adminEmail] : undefined;
+
+  if (!adminUserId) {
+    throw new Error("Missing admin user ID for demo communication templates.");
+  }
+
+  const statementLinkVariable: EmailTemplateTemplateVariableDefinition = {
+    key: "statement_link",
+    label: "Statement Link",
+    type: "url",
+  };
+  const emailSubject = "Your current/savings statement is ready, {{customer.fullName}}";
+  const emailMjml = `<mjml>
+  <mj-body background-color="#f6f8fb">
+    <mj-section background-color="#ffffff" border-radius="12px" padding="24px">
+      <mj-column>
+        <mj-text font-size="20px" font-weight="700" color="#111827">
+          Current/Savings Statement Ready
+        </mj-text>
+        <mj-text color="#374151" font-size="15px" line-height="24px">
+          Hello {{customer.firstName}}, your account statement for customer ID {{customer.uid}} is ready for review.
+        </mj-text>
+        <mj-button href="{{template.statement_link}}" background-color="#111827" color="#ffffff" border-radius="999px">
+          View Statement
+        </mj-button>
+        <mj-text color="#6b7280" font-size="12px">
+          This demo records dummy delivery only. No live email provider is contacted.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>`;
+  const renderedEmail = await renderEmailTemplateSource({
+    subject: emailSubject,
+    mjml: emailMjml,
+    templateVariables: [statementLinkVariable],
+  });
+
+  await prisma.emailTemplate.create({
+    data: {
+      name: "Demo Current/Savings Statement Email",
+      subject: emailSubject,
+      mjml: emailMjml,
+      html: renderedEmail.html,
+      variableKeys: renderedEmail.variableKeys,
+      templateVariables: [statementLinkVariable],
+      createdByUserId: adminUserId,
+      updatedByUserId: adminUserId,
+    },
+  });
+
+  const smsVariables: SmsTemplateTemplateVariableDefinition[] = [
+    {
+      key: "statement_link",
+      label: "Statement Link",
+      type: "url",
+      sampleValue: "https://ledgixpro.local/statements/demo",
+    },
+  ];
+  const smsBody = "Hi {{customer.firstName}}, your current/savings statement is ready: {{template.statement_link}}";
+  const renderedSms = renderSmsTemplateSource({
+    body: smsBody,
+    templateVariables: smsVariables,
+  });
+
+  await prisma.smsTemplate.create({
+    data: {
+      name: "Demo Current/Savings Statement SMS",
+      body: smsBody,
+      variableKeys: renderedSms.variableKeys,
+      templateVariables: smsVariables,
+      createdByUserId: adminUserId,
+      updatedByUserId: adminUserId,
+    },
+  });
+}
+
+async function seedDemoStatementTemplate(input: {
+  customerFilterIdByName: Record<string, string>;
+  transactionFilterIdByName: Record<string, string>;
+  userIdByEmail: Record<string, string>;
+}): Promise<void> {
+  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
+  const adminEmail = adminSeed
+    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
+    : undefined;
+  const adminUserId = adminEmail ? input.userIdByEmail[adminEmail] : undefined;
+  const customerFilterId = input.customerFilterIdByName["Demo Statement Recipients"];
+  const transactionFilterId = input.transactionFilterIdByName["Demo January 2026 Statement Transactions"];
+
+  if (!adminUserId) {
+    throw new Error("Missing admin user ID for demo statement template.");
+  }
+
+  if (!customerFilterId || !transactionFilterId) {
+    throw new Error("Missing demo filter IDs for demo statement template.");
+  }
+
+  const definition = createDefaultStatementTemplateDefinition({
+    dsl: sampleTemplate,
+    storageFolderTemplate: "Generated Statements/{{customer.uid}}/{{statement.period.from}}",
+    pdfPasswordTemplate: "{{customer.uid}}",
+  });
+  const publishedDefinition = {
+    ...definition,
+    audienceScope: {
+      customerFilterRef: customerFilterId,
+      transactionFilterRef: transactionFilterId,
+    },
+    dataContract: {
+      ...definition.dataContract,
+      statementPeriod: {
+        required: true,
+      },
+    },
+    runtime: {
+      ...definition.runtime,
+      requiredInputs: [
+        "statement.period.from",
+        "statement.period.to",
+        "statement.generatedAt",
+      ],
+    },
+  };
+  const persisted = serializeTemplateDefinitionForPersistence(publishedDefinition);
+  const now = new Date();
+
+  await prisma.template.create({
+    data: {
+      name: "Demo Current/Savings Account Statement",
+      labels: ["demo", "statement", "current-savings"],
+      definition: persisted.definition,
+      source: persisted.source,
+      dataSource: persisted.dataSource,
+      status: "PUBLISHED",
+      version: 1,
+      approvalRequestedAt: now,
+      approvedAt: now,
+      publishedAt: now,
+      createdByUserId: adminUserId,
+      updatedByUserId: adminUserId,
+    },
+  });
 }
 
 async function createSeedUser(
@@ -622,9 +881,16 @@ async function main(): Promise<void> {
   const roleIdByName = await seedRoles(permissionIdByName);
   const userIdByEmail = await seedUsers(roleIdByName);
   const labelIdByName = await seedCustomerLabels();
-  await seedCustomerFilters(labelIdByName, userIdByEmail);
+  const customerFilterIdByName = await seedCustomerFilters(labelIdByName, userIdByEmail);
   const customerUidToId = await seedCustomersFromCsv(labelIdByName, userIdByEmail);
   await seedTransactionsFromCsv(customerUidToId);
+  const transactionFilterIdByName = await seedDemoTransactionFilter(customerFilterIdByName, userIdByEmail);
+  await seedDemoStatementTemplate({
+    customerFilterIdByName,
+    transactionFilterIdByName,
+    userIdByEmail,
+  });
+  await seedDemoCommunicationTemplates(userIdByEmail);
   await seedFileCatalog(roleIdByName, userIdByEmail);
   await seedNotifications(userIdByEmail);
   await seedUserActivityLogs(userIdByEmail);
