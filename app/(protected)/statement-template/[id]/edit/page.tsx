@@ -71,7 +71,6 @@ export default async function TemplateEditorPage({ params, searchParams }: Templ
                     session={session}
                     templateId={response.data.id}
                     templateName={response.data.name}
-                    templateLabels={response.data.labels}
                     initialDefinition={response.data.definition}
                     initialStatus={response.data.status}
                     initialVersion={response.data.version}

@@ -4,6 +4,13 @@
 
 User management in LedgixPro controls who can access the platform, what actions they can perform, and how user activity is tracked for audit and operations.
 
+## Settings Location
+
+- User and role management is available at `/settings`.
+- The main sidebar no longer lists Users as a primary navigation item.
+- The sidebar footer provides direct Settings and Log out actions without an account popup.
+- The previous `/users` route redirects to `/settings` for existing links and bookmarks.
+
 ## Access Model
 
 - Authentication uses database-backed sessions and a secure `sessionId` cookie.

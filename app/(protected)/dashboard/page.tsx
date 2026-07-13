@@ -43,7 +43,7 @@ type QuickActionSection = {
 
 const CORE_NAV_ITEMS: NavItem[] = [
     {
-        href: '/users',
+        href: '/settings',
         label: 'Users',
         description: 'Manage accounts, roles & permissions',
         icon: UserMultiple02Icon,

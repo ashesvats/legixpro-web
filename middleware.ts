@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 const SESSION_COOKIE_NAME = "sessionId";
-const PROTECTED_PREFIXES = ["/dashboard", "/template", "/users", "/customers", "/accounts", "/transactions"];
+const PROTECTED_PREFIXES = ["/dashboard", "/template", "/users", "/settings", "/customers", "/accounts", "/transactions"];
 
 export function middleware(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;

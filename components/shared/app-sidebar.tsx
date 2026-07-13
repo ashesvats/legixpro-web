@@ -60,13 +60,6 @@ const data = {
   ],
   navMain: [
     {
-      title: "Users",
-      url: "/users",
-      icon: (
-        <HugeiconsIcon icon={UserMultiple02Icon} strokeWidth={2} />
-      ),
-    },
-    {
       title: "Master",
       icon: (
         <HugeiconsIcon icon={Database01Icon} strokeWidth={2} />
@@ -183,7 +176,7 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & { user: AppSidebarUser }) {
   return (
     <Sidebar
-      collapsible="icon"
+      collapsible="offcanvas"
       variant="sidebar"
       {...props}
     >

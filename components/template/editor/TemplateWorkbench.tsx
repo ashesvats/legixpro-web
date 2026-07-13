@@ -71,7 +71,6 @@ export type TemplateWorkbenchProps = {
     session: AuthSession;
     templateId: string;
     templateName: string;
-    templateLabels: string[];
     initialDefinition: StatementTemplateDefinition;
     initialStatus: TemplateStatusView;
     initialVersion: number;
@@ -116,7 +115,6 @@ export function TemplateWorkbench({
     session,
     templateId,
     templateName,
-    templateLabels,
     initialDefinition,
     initialStatus,
     initialVersion,
@@ -222,8 +220,6 @@ export function TemplateWorkbench({
     const effectiveSelectedVersionSlot = versionOptions.some((option) => option.value === selectedVersionSlot)
         ? selectedVersionSlot
         : "current";
-
-    const activeVersionOption = versionOptions.find((option) => option.value === effectiveSelectedVersionSlot) ?? versionOptions[0];
 
     const toggleSearchPanel = (nextMode: "search" | "replace") => {
         const shouldClose = searchOpen && searchMode === nextMode;
@@ -453,13 +449,11 @@ export function TemplateWorkbench({
         >
             <TemplateWorkbenchHeader
                 templateName={templateName}
-                templateLabels={templateLabels}
                 revisionQuery={revisionQuery}
                 version={version}
                 statusMessage={statusMessage}
                 effectiveSelectedVersionSlot={effectiveSelectedVersionSlot}
                 versionOptions={versionOptions}
-                activeVersionStatus={activeVersionOption.status}
                 workflowStatus={workflowStatus}
                 isMutating={isMutating}
                 isEditing={isEditing}
@@ -493,34 +487,62 @@ export function TemplateWorkbench({
                         <section className="flex min-h-0 flex-col overflow-hidden bg-background">
                             <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-4">
                                 <div className="flex min-w-0 items-center gap-4">
-                                    <div className="flex items-center gap-2">
-                                        <HugeiconsIcon icon={CodeIcon} className="size-4 text-primary" />
-                                        <span className="text-sm font-semibold tracking-tight text-foreground">Editor</span>
-                                    </div>
-
                                     <Menubar className="h-8 rounded-full border-border/70 bg-background px-1">
+                                        <MenubarMenu>
+                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
+                                                <HugeiconsIcon icon={CodeIcon} className="size-4" />
+                                                Edit
+                                            </MenubarTrigger>
+                                            <MenubarContent className="w-56">
+                                                <MenubarLabel>Editing Tools</MenubarLabel>
+                                                <MenubarItem onClick={() => editorApiRef.current?.formatDocument()} disabled={!isEditing}>
+                                                    Format Document
+                                                </MenubarItem>
+                                                <MenubarItem onClick={refreshPreview}>
+                                                    Validate Layout
+                                                </MenubarItem>
+                                                <MenubarSeparator />
+                                                <MenubarItem onClick={() => editorApiRef.current?.undo()} disabled={!isEditing}>
+                                                    Undo
+                                                    <MenubarShortcut>⌘Z</MenubarShortcut>
+                                                </MenubarItem>
+                                                <MenubarItem onClick={() => editorApiRef.current?.redo()} disabled={!isEditing}>
+                                                    Redo
+                                                    <MenubarShortcut>⇧⌘Z</MenubarShortcut>
+                                                </MenubarItem>
+                                                <MenubarSeparator />
+                                                <MenubarItem onClick={() => setWrapEnabled(!wrapEnabled)}>
+                                                    {wrapEnabled ? "Disable Wrap" : "Enable Wrap"}
+                                                </MenubarItem>
+                                            </MenubarContent>
+                                        </MenubarMenu>
+
                                         <MenubarMenu>
                                             <MenubarTrigger className="gap-1.5 px-3 text-sm">
                                                 <HugeiconsIcon icon={FileAddIcon} className="size-4" />
                                                 Insert
                                             </MenubarTrigger>
                                             <MenubarContent className="w-64">
-                                                <MenubarLabel>Statement Components</MenubarLabel>
-                                                {statementComponentItems.map((item) => (
-                                                    <MenubarItem key={item.label} onClick={() => insertSnippet(item.snippet)} disabled={!isEditing}>
-                                                        <HugeiconsIcon icon={item.label === "QR / Barcode" ? BarCode01Icon : item.icon} />
-                                                        {item.label}
-                                                    </MenubarItem>
-                                                ))}
-                                            </MenubarContent>
-                                        </MenubarMenu>
-
-                                        <MenubarMenu>
-                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
-                                                <HugeiconsIcon icon={CodeIcon} className="size-4" />
-                                                Variables
-                                            </MenubarTrigger>
-                                            <MenubarContent className="w-64">
+                                                <MenubarSub>
+                                                    <MenubarSubTrigger>
+                                                        <HugeiconsIcon icon={FileAddIcon} />
+                                                        Components
+                                                    </MenubarSubTrigger>
+                                                    <MenubarSubContent className="w-64">
+                                                        {statementComponentItems.map((item) => (
+                                                            <MenubarItem key={item.label} onClick={() => insertSnippet(item.snippet)} disabled={!isEditing}>
+                                                                <HugeiconsIcon icon={item.label === "QR / Barcode" ? BarCode01Icon : item.icon} />
+                                                                {item.label}
+                                                            </MenubarItem>
+                                                        ))}
+                                                    </MenubarSubContent>
+                                                </MenubarSub>
+                                                <MenubarSub>
+                                                    <MenubarSubTrigger>
+                                                        <HugeiconsIcon icon={CodeIcon} />
+                                                        Variables
+                                                    </MenubarSubTrigger>
+                                                    <MenubarSubContent className="w-64">
                                                 <MenubarSub>
                                                     <MenubarSubTrigger>Customer Variables</MenubarSubTrigger>
                                                     <MenubarSubContent className="w-60">
@@ -548,56 +570,21 @@ export function TemplateWorkbench({
                                                         {item.label}
                                                     </MenubarItem>
                                                 ))}
-                                            </MenubarContent>
-                                        </MenubarMenu>
-
-                                        <MenubarMenu>
-                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
-                                                <HugeiconsIcon icon={Search01Icon} className="size-4" />
-                                                Search
-                                            </MenubarTrigger>
-                                            <MenubarContent className="w-52">
-                                                <MenubarLabel>Find & Replace</MenubarLabel>
-                                                <MenubarItem onClick={() => toggleSearchPanel("search")}>
-                                                    Find
-                                                    <MenubarShortcut>⌘F</MenubarShortcut>
-                                                </MenubarItem>
-                                                <MenubarItem onClick={() => toggleSearchPanel("replace")}>
-                                                    Replace
-                                                    <MenubarShortcut>⌥⌘F</MenubarShortcut>
-                                                </MenubarItem>
-                                            </MenubarContent>
-                                        </MenubarMenu>
-
-                                        <MenubarMenu>
-                                            <MenubarTrigger className="gap-1.5 px-3 text-sm">
-                                                <HugeiconsIcon icon={CodeIcon} className="size-4" />
-                                                Editor
-                                            </MenubarTrigger>
-                                            <MenubarContent className="w-56">
-                                                <MenubarLabel>Editing Tools</MenubarLabel>
-                                                <MenubarItem onClick={() => editorApiRef.current?.formatDocument()} disabled={!isEditing}>
-                                                    Format Document
-                                                </MenubarItem>
-                                                <MenubarItem onClick={refreshPreview}>
-                                                    Validate Layout
-                                                </MenubarItem>
-                                                <MenubarSeparator />
-                                                <MenubarItem onClick={() => editorApiRef.current?.undo()} disabled={!isEditing}>
-                                                    Undo
-                                                    <MenubarShortcut>⌘Z</MenubarShortcut>
-                                                </MenubarItem>
-                                                <MenubarItem onClick={() => editorApiRef.current?.redo()} disabled={!isEditing}>
-                                                    Redo
-                                                    <MenubarShortcut>⇧⌘Z</MenubarShortcut>
-                                                </MenubarItem>
-                                                <MenubarSeparator />
-                                                <MenubarItem onClick={() => setWrapEnabled(!wrapEnabled)}>
-                                                    {wrapEnabled ? "Disable Wrap" : "Enable Wrap"}
-                                                </MenubarItem>
+                                                    </MenubarSubContent>
+                                                </MenubarSub>
                                             </MenubarContent>
                                         </MenubarMenu>
                                     </Menubar>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="size-8 rounded-full"
+                                        aria-label="Search editor"
+                                        title="Search editor"
+                                        onClick={() => toggleSearchPanel("search")}
+                                    >
+                                        <HugeiconsIcon icon={Search01Icon} className="size-4" />
+                                    </Button>
                                 </div>
 
                                 <div className="flex items-center gap-2">
