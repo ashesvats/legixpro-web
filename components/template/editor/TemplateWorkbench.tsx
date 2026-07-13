@@ -543,33 +543,33 @@ export function TemplateWorkbench({
                                                         Variables
                                                     </MenubarSubTrigger>
                                                     <MenubarSubContent className="w-64">
-                                                <MenubarSub>
-                                                    <MenubarSubTrigger>Customer Variables</MenubarSubTrigger>
-                                                    <MenubarSubContent className="w-60">
-                                                        {variableSections[0]?.items.map((item) => (
-                                                            <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                        <MenubarSub>
+                                                            <MenubarSubTrigger>Customer Variables</MenubarSubTrigger>
+                                                            <MenubarSubContent className="w-60">
+                                                                {variableSections[0]?.items.map((item) => (
+                                                                    <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                                        {item.label}
+                                                                    </MenubarItem>
+                                                                ))}
+                                                            </MenubarSubContent>
+                                                        </MenubarSub>
+                                                        <MenubarSub>
+                                                            <MenubarSubTrigger>Transaction Variables</MenubarSubTrigger>
+                                                            <MenubarSubContent className="w-60">
+                                                                {variableSections[1]?.items.map((item) => (
+                                                                    <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
+                                                                        {item.label}
+                                                                    </MenubarItem>
+                                                                ))}
+                                                            </MenubarSubContent>
+                                                        </MenubarSub>
+                                                        <MenubarSeparator />
+                                                        <MenubarLabel>Workflow Variables</MenubarLabel>
+                                                        {workflowVariables.map((item) => (
+                                                            <MenubarItem key={item.label} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
                                                                 {item.label}
                                                             </MenubarItem>
                                                         ))}
-                                                    </MenubarSubContent>
-                                                </MenubarSub>
-                                                <MenubarSub>
-                                                    <MenubarSubTrigger>Transaction Variables</MenubarSubTrigger>
-                                                    <MenubarSubContent className="w-60">
-                                                        {variableSections[1]?.items.map((item) => (
-                                                            <MenubarItem key={item.id} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
-                                                                {item.label}
-                                                            </MenubarItem>
-                                                        ))}
-                                                    </MenubarSubContent>
-                                                </MenubarSub>
-                                                <MenubarSeparator />
-                                                <MenubarLabel>Workflow Variables</MenubarLabel>
-                                                {workflowVariables.map((item) => (
-                                                    <MenubarItem key={item.label} onClick={() => insertSnippet(item.insertText)} disabled={!isEditing}>
-                                                        {item.label}
-                                                    </MenubarItem>
-                                                ))}
                                                     </MenubarSubContent>
                                                 </MenubarSub>
                                             </MenubarContent>
