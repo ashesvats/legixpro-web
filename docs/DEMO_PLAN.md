@@ -20,7 +20,7 @@ The review was split across four smaller explorer-agent passes so each area coul
 | --- | --- |
 | Statement templates | Template creation, editor capability, current/savings account readiness, template lifecycle |
 | CSV import | Customer CSV import, transaction CSV support, seed/demo data paths |
-| Workflows | Creation, publish, dry run execution, dummy delivery, reports, scheduling |
+| Workflows | Creation, status/lifecycle, dry run execution, dummy delivery, reports, scheduling |
 | Demo shell | Navigation, auth/RBAC, dashboard/sidebar polish, end-to-end route gaps |
 
 ## Readiness Summary
@@ -35,9 +35,9 @@ The review was split across four smaller explorer-agent passes so each area coul
 | Create workflow | Ready | `/workflows` creates a draft and opens the node editor. |
 | Configure statement node | Ready | Select a published statement template from the statement node inspector. |
 | Configure email/SMS dummy delivery | Ready | Email and SMS nodes use existing communication templates and dummy delivery logging. New workflows include statement, email, and SMS nodes by default. |
-| Run without real email/SMS | Ready | `Test Run` executes with `mode = DRY`, `isTestRun = true`, and dummy provider logging. |
+| Run without real email/SMS | Ready | `Test Run` saves and executes the current draft with `mode = DRY`, `isTestRun = true`, and dummy provider logging. Active or inactive workflows can also use `Run now`, which executes the persisted definition immediately with `isTestRun = false` while providers are still dummy-only. Archived workflows cannot test or run. |
 | Report accepted/skipped/failed | Ready | `/workflows/reports` shows filters, run summaries, and recipient-level delivery rows. "Sent" should be described as "accepted" in the current UI. |
-| Schedule workflow | Partial | Cron schedule is stored and editable in workflow JSON, but no scheduler/worker currently launches workflows on a clock. Demo this as schedule configuration, then use manual `Test Run` for execution. |
+| Schedule workflow | Partial | Cron schedule is stored and editable in workflow JSON, but no scheduler/worker currently launches workflows on a clock. Demo this as schedule configuration, then use `Run now` for immediate execution. |
 
 ## Recommended Demo Path
 
@@ -133,15 +133,17 @@ If the demo must include an actual transaction CSV upload button, add it before 
    - trigger cron, for example `0 9 1 * *`
    - statement period strategy, preferably previous calendar month
 8. Save the draft.
-9. Publish the workflow.
-10. Click `Test Run`.
+9. Click `Run now` from the workflow row or editor header (new workflows start `active`, so no publish step is required).
 
 Demo caveats:
 
-- The run is intentionally a dry/test execution.
+- `Test Run` is intentionally a dry/test execution that saves the current draft first.
+- `Run now` executes the persisted workflow definition immediately with dummy providers and does not save unsaved editor changes first.
 - Real providers are not called.
-- WhatsApp is visible as a future channel but blocked for publish/run.
+- Cron scheduling is stored as workflow configuration, but no scheduler or worker launches workflows automatically yet.
+- WhatsApp is visible as a future channel but blocked for test-run/run execution.
 - Avoid `custom_range` for the statement period because runtime execution does not support it yet.
+- Archived workflows cannot be tested or run; reactivate first (Activate/Deactivate from the status menu).
 
 ### 6. Report Demo
 
@@ -181,7 +183,7 @@ These are mostly polish, copy alignment, demo-data preparation, or small UI twea
 - Completed: seed one email template and one SMS template with supported workflow variables.
 - Completed: add top-level failed/skipped cards to `/workflows/reports` so "sent vs failed" is visible at a glance.
 - Completed: use demo script language that says `accepted` equals dummy-provider accepted, rather than claiming real delivery.
-- Completed: keep scheduling framed as configured automation metadata, then run manually with `Test Run`.
+- Completed: keep scheduling framed as configured automation metadata, then run the workflow manually with `Run now`.
 
 Recommended Phase 1 outcome: a guided demo feels polished, truthful, and smooth even though transaction ingestion and scheduled execution are not fully productized yet.
 
@@ -203,7 +205,7 @@ These need product choices, deeper implementation, or broader testing.
   - The workflow definition already stores a schedule trigger and cron expression.
   - The editor already exposes the cron field.
   - Run history already records trigger type.
-  - Missing piece: a scheduler/worker route that finds due published workflows and calls the workflow runtime.
+  - Missing piece: a scheduler/worker route that finds due active workflows and calls the workflow runtime.
 - Add broader runtime integration tests for statement generation, dummy delivery, run history, generated artifacts, and report aggregation.
 - Decide whether live provider delivery belongs in the demo scope. The current flow is intentionally dummy/test mode.
 
@@ -218,4 +220,4 @@ Use this talk track:
 5. "The workflow combines the published statement template with dummy communication nodes."
 6. "This run does not send real messages. It generates statements and records dummy email/SMS audit rows."
 7. "The reports page shows accepted, skipped, and failed delivery outcomes at run and recipient level."
-8. "The cron schedule is configured here; the current build stores scheduling metadata, while actual clock-driven execution is the next automation step."
+8. "Run now executes the workflow immediately; there's no separate publish step, the cron schedule is configured here as metadata until clock-driven execution is added."

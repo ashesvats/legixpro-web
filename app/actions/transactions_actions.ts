@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from "zod";
 import { ForbiddenError, requireAccessPolicy } from "@/lib/auth";
 import { ACCESS_POLICIES } from "@/lib/rbac/policies";
-import type { Prisma } from '@/lib/generated/prisma/client';
+import { Prisma } from '@/lib/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
   buildCustomerFilterWhere,
@@ -78,6 +78,13 @@ export type TransactionFilterListItem = {
   updatedByName: string | null;
 };
 
+export type TransactionImportStats = {
+  totalRows: number;
+  insertedCount: number;
+  invalidCount: number;
+  errors: string[];
+};
+
 const transactionListSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(5).max(100).default(10),
@@ -107,6 +114,18 @@ const transferSchema = z.object({
   note: z.string().trim().max(255).optional(),
 });
 
+const importTransactionsSchema = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(5000),
+});
+
+type NormalizedImportedTransactionRow = {
+  customerUid: string;
+  transactionDate: Date;
+  description: string;
+  referenceNumber: string;
+  metadata: Record<string, unknown> | null;
+};
+
 export type TransferMoneyResponse =
   | { success: true }
   | { success: false; error: string };
@@ -118,6 +137,162 @@ function toDisplayUserName(user: { firstName: string | null; lastName: string | 
 
   const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
   return fullName || user.email;
+}
+
+function normalizeHeader(header: string): string {
+  return header
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function getImportValue(raw: Record<string, unknown>, aliases: string[]): unknown {
+  const normalized = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(raw)) {
+    normalized.set(normalizeHeader(key), value);
+  }
+
+  for (const alias of aliases) {
+    const value = normalized.get(alias);
+    if (value !== undefined) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+function toOptionalString(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const normalized = String(value).trim();
+  return normalized ? normalized : null;
+}
+
+function parseDateValue(value: unknown): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function parseMetadata(value: unknown): { ok: true; value: Record<string, unknown> | null } | { ok: false; error: string } {
+  if (value === null || value === undefined || value === '') {
+    return { ok: true, value: null };
+  }
+
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
+        return { ok: false, error: 'Metadata must be a JSON object.' };
+      }
+
+      return { ok: true, value: parsed as Record<string, unknown> };
+    } catch {
+      return { ok: false, error: 'Metadata must be valid JSON.' };
+    }
+  }
+
+  if (!Array.isArray(value) && typeof value === 'object') {
+    return { ok: true, value: value as Record<string, unknown> };
+  }
+
+  return { ok: false, error: 'Metadata must be a JSON object.' };
+}
+
+function normalizeImportedTransactionRow(
+  raw: Record<string, unknown>,
+  index: number,
+): { ok: true; value: NormalizedImportedTransactionRow } | { ok: false; error: string } {
+  const customerUid = toOptionalString(getImportValue(raw, ['customer_uid', 'customer_id', 'customerid', 'customer', 'uid']));
+  if (!customerUid) {
+    return { ok: false, error: `Row ${index} is missing a customer UID.` };
+  }
+
+  const transactionDate = parseDateValue(getImportValue(raw, ['transaction_date', 'transactiondate', 'date', 'posted_on', 'txn_date']));
+  if (!transactionDate) {
+    return { ok: false, error: `Row ${index} is missing a valid transaction date.` };
+  }
+
+  const description = toOptionalString(getImportValue(raw, ['description', 'narration', 'details']))?.trim();
+  if (!description) {
+    return { ok: false, error: `Row ${index} is missing a description.` };
+  }
+
+  const referenceNumber = toOptionalString(getImportValue(raw, ['reference', 'reference_number', 'utr', 'bank_reference', 'ref']))?.trim();
+  if (!referenceNumber) {
+    return { ok: false, error: `Row ${index} is missing a reference number.` };
+  }
+
+  const metadataResult = parseMetadata(getImportValue(raw, ['metadata']));
+  if (!metadataResult.ok) {
+    return { ok: false, error: `Row ${index}: ${metadataResult.error}` };
+  }
+
+  const recognizedKeys = new Set([
+    'customer_uid',
+    'customer_id',
+    'customerid',
+    'customer',
+    'uid',
+    'transaction_date',
+    'transactiondate',
+    'date',
+    'posted_on',
+    'txn_date',
+    'description',
+    'narration',
+    'details',
+    'reference',
+    'reference_number',
+    'utr',
+    'bank_reference',
+    'ref',
+    'metadata',
+  ]);
+
+  const extraMetadata = Object.entries(raw).reduce<Record<string, unknown>>((accumulator, [key, value]) => {
+    if (!recognizedKeys.has(normalizeHeader(key))) {
+      accumulator[key] = value;
+    }
+
+    return accumulator;
+  }, {});
+
+  return {
+    ok: true,
+    value: {
+      customerUid,
+      transactionDate,
+      description,
+      referenceNumber,
+      metadata: metadataResult.value || Object.keys(extraMetadata).length > 0 ? { ...metadataResult.value, ...extraMetadata } : null,
+    },
+  };
 }
 
 function parseTransactionFilterDefinitionInput(
@@ -552,6 +727,89 @@ export async function updateTransactionFilter(input: unknown): Promise<ActionRes
     return { success: true, data: filter };
   } catch {
     return { success: false, error: 'Failed to update transaction filter.' };
+  }
+}
+
+export async function importTransactionsCsv(input: unknown): Promise<ActionResponse<TransactionImportStats>> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.transactionsWrite);
+
+  const parsed = importTransactionsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid import payload.' };
+  }
+
+  const errors: string[] = [];
+  const normalizedRows: NormalizedImportedTransactionRow[] = [];
+
+  parsed.data.rows.forEach((row, index) => {
+    const normalized = normalizeImportedTransactionRow(row, index + 1);
+    if (!normalized.ok) {
+      errors.push(normalized.error);
+      return;
+    }
+
+    normalizedRows.push(normalized.value);
+  });
+
+  if (normalizedRows.length === 0) {
+    return { success: false, error: errors[0] ?? 'No valid transaction rows found.' };
+  }
+
+  try {
+    const customerUids = [...new Set(normalizedRows.map((row) => row.customerUid))];
+    const existingCustomers = await prisma.customer.findMany({
+      where: {
+        uid: {
+          in: customerUids,
+        },
+      },
+      select: {
+        uid: true,
+      },
+    });
+
+    const existingCustomerUids = new Set(existingCustomers.map((customer) => customer.uid));
+    const validRows: NormalizedImportedTransactionRow[] = [];
+
+    normalizedRows.forEach((row, index) => {
+      if (!existingCustomerUids.has(row.customerUid)) {
+        errors.push(`Row ${index + 1} references unknown customer UID ${row.customerUid}.`);
+        return;
+      }
+
+      validRows.push(row);
+    });
+
+    if (validRows.length === 0) {
+      return { success: false, error: errors[0] ?? 'No valid transaction rows found.' };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      for (const row of validRows) {
+        await tx.transaction.create({
+          data: {
+            customerUid: row.customerUid,
+            transactionDate: row.transactionDate,
+            description: row.description,
+            referenceNumber: row.referenceNumber,
+            metadata: row.metadata === null ? Prisma.JsonNull : row.metadata as Prisma.InputJsonValue,
+          },
+        });
+      }
+    });
+
+    revalidatePath('/transactions');
+    return {
+      success: true,
+      data: {
+        totalRows: parsed.data.rows.length,
+        insertedCount: validRows.length,
+        invalidCount: parsed.data.rows.length - validRows.length,
+        errors,
+      },
+    };
+  } catch {
+    return { success: false, error: 'Failed to import transactions.' };
   }
 }
 

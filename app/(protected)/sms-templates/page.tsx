@@ -1,42 +1,38 @@
-import Link from 'next/link';
 import { listSmsTemplates } from '@/app/actions/sms_template_actions';
-import { AppHeader } from '@/components/shared/AppHeader';
 import { SmsTemplateListClient } from '@/components/sms-templates/SmsTemplateListClient';
 import { requireAccessPolicy } from '@/lib/auth';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
 import {
     Breadcrumb,
     BreadcrumbItem,
-    BreadcrumbLink,
     BreadcrumbList,
     BreadcrumbPage,
-    BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+import { Separator } from '@/components/ui/separator';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 
 export default async function SmsTemplatesPage() {
-    const session = await requireAccessPolicy(ACCESS_POLICIES.pages.smsTemplates);
+    await requireAccessPolicy(ACCESS_POLICIES.pages.smsTemplates);
     const templates = await listSmsTemplates();
 
     return (
-        <div className="min-h-screen bg-background">
-            <AppHeader session={session} />
-            <div className="min-h-0 flex-1 border-b bg-background/95 px-4 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
-                <div className="mx-auto w-full">
+        <div className="flex min-h-0 flex-1 flex-col bg-background">
+            <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background">
+                <div className="flex flex-1 items-center gap-2 px-3">
+                    <SidebarTrigger />
+                    <Separator
+                        orientation="vertical"
+                        className="mr-2 data-[orientation=vertical]:h-4"
+                    />
                     <Breadcrumb>
                         <BreadcrumbList>
                             <BreadcrumbItem>
-                                <BreadcrumbLink asChild>
-                                    <Link href="/dashboard">Dashboard</Link>
-                                </BreadcrumbLink>
-                            </BreadcrumbItem>
-                            <BreadcrumbSeparator />
-                            <BreadcrumbItem>
-                                <BreadcrumbPage>SMS Templates</BreadcrumbPage>
+                                <BreadcrumbPage className="line-clamp-1">SMS Templates</BreadcrumbPage>
                             </BreadcrumbItem>
                         </BreadcrumbList>
                     </Breadcrumb>
                 </div>
-            </div>
+            </header>
 
             <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
                 <SmsTemplateListClient templates={templates} />

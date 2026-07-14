@@ -18,7 +18,6 @@ function testEmailSchema() {
         customerUid: "CUST-001",
         recipient: "customer@example.com",
         isTestRun: true,
-        isDemo: false,
         statementPeriod: {
             from: "2026-06-01",
             to: "2026-06-30",
@@ -45,7 +44,6 @@ function testSmsSchema() {
         customerUid: "CUST-002",
         recipient: "+15555550123",
         isTestRun: true,
-        isDemo: true,
         statementPeriod: {
             from: "2026-06-01",
             to: "2026-06-30",
@@ -56,7 +54,7 @@ function testSmsSchema() {
     });
 
     assert.equal(parsed.channel, "sms");
-    assert.equal(parsed.isDemo, true);
+    assert.equal(parsed.isTestRun, true);
 }
 
 function testAggregateWorkflowReportRows() {
@@ -76,7 +74,6 @@ function testAggregateWorkflowReportRows() {
             recipient: "one@example.com",
             status: "accepted",
             isTestRun: true,
-            isDemo: false,
             providerMode: "DUMMY",
             createdAt,
         },
@@ -94,7 +91,6 @@ function testAggregateWorkflowReportRows() {
             recipient: "+15555550123",
             status: "skipped",
             isTestRun: true,
-            isDemo: false,
             providerMode: "DUMMY",
             createdAt: new Date("2026-06-17T10:01:00.000Z"),
         },
@@ -112,7 +108,6 @@ function testAggregateWorkflowReportRows() {
             recipient: "+15555550124",
             status: "failed",
             isTestRun: true,
-            isDemo: true,
             providerMode: "DUMMY",
             createdAt: new Date("2026-06-17T11:00:00.000Z"),
         },

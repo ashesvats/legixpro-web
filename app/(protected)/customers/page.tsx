@@ -3,10 +3,14 @@ import { CustomersScopedSidebar } from '@/components/customers/CustomersScopedSi
 import { CustomersTable } from '@/components/customers/CustomersTable';
 import { requireAccessPolicy } from '@/lib/auth';
 import { ACCESS_POLICIES } from '@/lib/rbac/policies';
-import { SiteHeader } from '@/components/shared/SiteHeader';
-import { Button } from '@/components/ui/button';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { FilterHorizontalIcon } from '@hugeicons/core-free-icons';
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+} from '@/components/ui/breadcrumb';
+import { Separator } from '@/components/ui/separator';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 
 type CustomersPageProps = {
     searchParams: Promise<{
@@ -51,17 +55,23 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
     ]);
 
     return (
-        <div className="flex h-full min-h-0 flex-col overflow-hidden">
-            <SiteHeader breadcrumbs={[
-                { label: 'Customers', href: '/customers' },
-            ]} actions={
-                <Button variant="outline" size="sm" asChild>
-                    <a href="/customers/filters">
-                        <HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} className="mr-1.5 size-4" />
-                        Manage Filters
-                    </a>
-                </Button>
-            } />
+        <div className="flex min-h-0 flex-1 flex-col bg-background">
+            <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background">
+                <div className="flex flex-1 items-center gap-2 px-3">
+                    <SidebarTrigger />
+                    <Separator
+                        orientation="vertical"
+                        className="mr-2 data-[orientation=vertical]:h-4"
+                    />
+                    <Breadcrumb>
+                        <BreadcrumbList>
+                            <BreadcrumbItem>
+                                <BreadcrumbPage className="line-clamp-1">Customers</BreadcrumbPage>
+                            </BreadcrumbItem>
+                        </BreadcrumbList>
+                    </Breadcrumb>
+                </div>
+            </header>
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <aside className="flex h-full w-80 shrink-0 overflow-hidden border-r">

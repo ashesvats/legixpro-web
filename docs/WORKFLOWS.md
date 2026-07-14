@@ -4,7 +4,7 @@ This document is the current source of truth for the workflow module.
 
 It covers workflow ownership, persisted shapes, the React Flow editor boundary, and the current typed node model for statement generation plus channel-specific test communication execution.
 
-The current implementation includes editor-driven test execution, persisted run history, generated statement artifacts, typed node validation, dummy delivery APIs, auditable email/SMS delivery logs, and workflow-focused communication reporting. Live provider delivery remains a follow-up on top of the same run-history tables.
+The current implementation includes editor-driven test execution, manual execution for active or inactive workflows, persisted run history, generated statement artifacts, typed node validation, dummy delivery APIs, auditable email/SMS delivery logs, and workflow-focused communication reporting. Live provider delivery remains a follow-up on top of the same run-history tables.
 
 ## Ownership Split
 
@@ -22,7 +22,7 @@ Workflows own:
 - schedule and trigger cron
 - statement-period strategy
 - node orchestration and graph structure
-- draft and published lifecycle
+- lifecycle status (active/inactive/archive) and runtime stage (idle/in_progress/error)
 - test versus live execution mode
 - run history and analytics tables
 
@@ -111,17 +111,18 @@ Current schema version: `2`
 
 ## Lifecycle
 
-Current workflow states:
+A workflow has two independent fields:
 
-- `draft`
-- `published`
-- `archived`
+- `status`: the lifecycle state a user manages directly. Values are `active`, `inactive`, and `archive`. There is no publish step; workflows are runnable as soon as they are created.
+- `stage`: runtime state set by the execution engine. Values are `idle`, `in_progress`, and `error`. `executeWorkflowRun` sets `stage = in_progress` when a run starts, `idle` when it completes successfully, and `error` when it fails (test and manual runs alike).
 
 Current editor behavior:
 
-- new workflows start as `draft`
-- saving a workflow increments `version`
-- publishing validates the semantic definition and then marks the workflow as `published`
+- new workflows start as `active` / `idle`
+- saving a workflow increments `version` and does not change `status` or `stage`
+- a `setWorkflowStatus` action lets a user Activate, Deactivate, or Archive a workflow from the list row menu or the editor header
+- `Test` saves the current editor draft and executes it as a test run; it is blocked only when the workflow is `archive`
+- `Run now` executes the persisted workflow definition and does not save editor draft changes first; it is blocked only when the workflow is `archive`
 
 ## MVP Nodes
 
@@ -159,7 +160,7 @@ Responsibilities:
 
 - reserve the future WhatsApp delivery path in the semantic model
 - remain visible in architecture and migration flows
-- block publish and dry execution while marked `coming soon`
+- block test-run and manual execution while marked `coming soon`
 
 ## Validation Rules
 
@@ -176,7 +177,8 @@ Current validation layers include:
 - email and SMS nodes validate required template variables against the selected statement node output contract
 - email and SMS nodes validate recipient capability requirements against the selected statement node output contract
 - draft save blocks malformed definitions, invalid edges, and missing required node config
-- publish and test-run also block typed compatibility errors and any `communication.whatsapp` node
+- test-run and manual run also block typed compatibility errors and any `communication.whatsapp` node
+- `archive` workflows cannot be tested or run; reactivate (`active` or `inactive`) first
 
 ## Persistence
 
@@ -193,7 +195,7 @@ Current Prisma models:
 
 These tables are intended to support both dry and future live execution modes without changing run-history fundamentals.
 
-Test execution currently also persists:
+Test and manual execution currently also persist:
 
 - one `WorkflowRun` row per run
 - one `WorkflowRunStep` row per node transition
@@ -202,13 +204,24 @@ Test execution currently also persists:
 - one `EmailLog` row per processed email recipient
 - one `SmsLog` row per processed SMS recipient
 
-All workflow runs triggered from the editor currently execute with:
+Workflow runs triggered from the editor `Test` button currently execute with:
 
 - `isTestRun = true`
-- `isDemo = false` by default unless a future caller opts in
 - `providerMode = DUMMY`
+- `triggerType = test`
+
+Manual `Run now` executes an active or inactive workflow's persisted definition immediately with:
+
+- `isTestRun = false`
+- `mode = DRY` while live providers are not implemented
+- `providerMode = DUMMY`
+- `triggerType = manual`
+
+The persisted `inputSnapshot.trigger` remains the workflow definition trigger. For a scheduled workflow, that means a manual run can record `triggerType = manual` while preserving the configured cron trigger in the input snapshot.
 
 No real provider call is made during this phase.
+
+Cron scheduling remains configuration only. No scheduler or worker launches workflows automatically in this build.
 
 ## Dummy Delivery APIs
 
@@ -230,7 +243,7 @@ The reports surface supports:
 - workflow filter
 - channel filter
 - status filter
-- test/demo flag filters
+- test-run flag filter
 - date range filter
 - per-run summary cards
 - recipient-level email and SMS delivery log drill-down
@@ -239,28 +252,34 @@ The reports surface supports:
 
 Implemented now:
 
-- workflow list page
-- create-workflow flow with statement, email, and SMS nodes in the default draft graph
+- workflow list page with the protected-shell breadcrumb header
+- create-workflow dialog for workflow name and description, with statement, email, and SMS nodes in the default draft graph
 - React Flow editor
 - detached protected-shell sidebar with inset workflow workspace framing
-- canvas-first builder layout with workflow details and persisted JSON moved into tabs
-- editor toolbar and node-section cards with inspector, validation, and run-history side panel
+- permanent workflow canvas with an unframed node toolbar and independently scrollable inspector column
+- workflow name in the settings-style breadcrumb and editor actions (Save, Test, Run now, status menu) in the content header
+- workflow details and persisted JSON available from the Save dropdown's `Edit Details` dialog
+- inspector, validation, and run-history side panel
 - node palette
 - type-specific inspector for statement, email, SMS, and WhatsApp placeholder nodes
 - semantic definition validation
 - typed input/output node validation
 - separate editor-layout persistence
-- draft save and publish flow
-- `Test Run` execution from the workflow editor
-- statement-period strategy validation for published templates that require it
+- `setWorkflowStatus` action (Activate / Deactivate / Archive) from the list row menu and the editor header
+- `Test Run` execution from the workflow editor, available for `active` and `inactive` workflows
+- manual `Run now` execution for `active` and `inactive` workflows from the list and editor
+- statement-period strategy validation for published statement templates that require it
 - server-side statement artifact generation and storage
 - persisted `WorkflowRun` / `WorkflowRunStep` history in the editor
+- runtime `stage` transitions (`idle` → `in_progress` → `idle`/`error`) recorded on every run
+- concise run-result summaries (statements generated/skipped, per-channel sent/skipped/failed) surfaced in the list and editor after Test/Run now
 - dummy communication analytics persistence for explicit email and SMS nodes
 - auditable `EmailLog` / `SmsLog` delivery-ledger persistence
 - workflow reports page for test-run communication analytics
 
 Still pending:
 
+- scheduler/worker execution for stored cron triggers
 - live provider delivery extension on top of the existing test-run schema
 - addable and executable WhatsApp workflow delivery
 

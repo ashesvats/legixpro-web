@@ -49,9 +49,11 @@ Current page capabilities:
 
 - protected transactions workspace at `/transactions`
 - companion filters route at `/transactions/filters` for managing saved transaction filters
+- saved-filter management remains available from the transactions workspace sidebar rather than the page header
 - left sidebar search scoped to customer UID, customer name, description, and reference
 - left sidebar saved-filter selection for applying one `TransactionFilter` to the table
 - table columns for transaction date, linked customer UID, description, and reference
+- CSV import action from the transactions workspace header for bulk import of transaction rows
 - summary totals for transactions and linked customers for the current search result set
 - server-backed pagination
 - visual saved-filter editor with two sections: customer filter selection and transaction date filtering
@@ -69,3 +71,4 @@ When a saved transaction filter is selected on `/transactions`, the server appli
 
 - The module intentionally mirrors the customer master page layout so users can move between both datasets with the same navigation pattern.
 - Transaction filters currently use single selection on the transaction master page because each saved filter already represents a complete customer/date combination.
+- CSV transaction imports trim surrounding whitespace from the customer UID, but otherwise preserve it exactly. The value must match an imported `Customer.uid`, including punctuation such as `CUST-0001`.

@@ -1,16 +1,5 @@
-## Notes For Agents
+Removal is inspector-only, not keyboard. onNodesChange (line 501) handles select changes but there's no onNodesDelete / remove handling, so pressing Delete/Backspace on a selected node on the canvas does nothing. Users must select the node and click the "Remove Node" button in the inspector — discoverable, but not the reflex most React Flow users expect.
 
-- Add new tasks under the closest domain heading.
-- If no heading fits, create a new domain section with a short name.
-- Remove or move completed tasks during later cleanup passes.
-- Keep this file small and operational; it is a queue, not a long-form design doc.
+The default draft nudges users toward a broken state. New workflows start with email + SMS nodes carrying null templates, which hard-block save/run until either a template is picked or the nodes are removed. Nothing tells the user "delete these to run statement-only" — they'll hit a validation error first and have to infer the fix.
 
-# TODO
-
-## LOGIN
-- [x] Implement login page and flow using NextAuth.js with credentials provider. This includes creating the login form, handling authentication, and setting up session management. The login page should be accessible at `/login` and should redirect to the home page on successful login.
-
-## WORKFLOWS
-- [x] Implement the server-side workflow runner so `statement.run_template` creates real statement artifacts and `communication.dry_record` writes analytics rows.
-- [x] Add dry-run execution controls in the workflow editor and surface persisted `WorkflowRun` / `WorkflowRunStep` history.
-- [ ] Extend the workflow module from dry communication records to live provider delivery without changing the shared run-history schema.
+Neither prevents the statement-only run; both are friction. If you want, the cheapest fix is adding onNodesDelete to enable canvas-key deletion.

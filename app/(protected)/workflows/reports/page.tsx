@@ -10,7 +10,6 @@ type WorkflowReportsPageProps = {
         channel?: string;
         status?: string;
         isTestRun?: string;
-        isDemo?: string;
         dateFrom?: string;
         dateTo?: string;
     }>;
@@ -36,7 +35,6 @@ export default async function WorkflowReportsPage({ searchParams }: WorkflowRepo
             channel: emptyToUndefined(query.channel),
             status: emptyToUndefined(query.status),
             isTestRun: emptyToUndefined(query.isTestRun),
-            isDemo: emptyToUndefined(query.isDemo),
             dateFrom: emptyToUndefined(query.dateFrom),
             dateTo: emptyToUndefined(query.dateTo),
         }),
@@ -54,7 +52,6 @@ export default async function WorkflowReportsPage({ searchParams }: WorkflowRepo
                             channel: "all",
                             status: "all",
                             isTestRun: "all",
-                            isDemo: "all",
                             dateFrom: undefined,
                             dateTo: undefined,
                         },

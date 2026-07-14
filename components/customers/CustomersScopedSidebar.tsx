@@ -147,16 +147,21 @@ export function CustomersScopedSidebar({
                         <h3 className="text-sm font-medium">Filters</h3>
                         <Badge variant="secondary">{selectedFilterIds.length} selected</Badge>
                     </div>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="size-8 rounded-lg" aria-label="Filter controls">
-                                <HugeiconsIcon icon={MoreVerticalIcon} size={16} />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => updateQuery({ filterIds: null, page: '1' })}>Clear filters</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <div className="flex items-center gap-1">
+                        <Button type="button" variant="ghost" size="sm" className="h-8 rounded-lg px-2" asChild>
+                            <a href="/customers/filters">Manage</a>
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="ghost" size="icon" className="size-8 rounded-lg" aria-label="Filter controls">
+                                    <HugeiconsIcon icon={MoreVerticalIcon} size={16} />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => updateQuery({ filterIds: null, page: '1' })}>Clear filters</DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
                 </div>
                 <div className="relative">
                     <HugeiconsIcon

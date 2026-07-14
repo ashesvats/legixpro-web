@@ -53,7 +53,6 @@ type WorkflowRuntimeInputSnapshot = {
     statementPeriod: StatementPeriod;
     generatedAt: string;
     isTestRun: boolean;
-    isDemo: boolean;
 };
 
 type StatementExecutionArtifact = {
@@ -806,7 +805,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -823,7 +821,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -872,7 +869,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -929,7 +925,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -982,7 +977,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -999,7 +993,6 @@ async function executeCommunicationNode(input: {
                     customerUid: artifact.customerUid,
                     recipient,
                     isTestRun: input.runtimeInput.isTestRun,
-                    isDemo: input.runtimeInput.isDemo,
                     statementPeriod: artifact.statementPeriod,
                     artifactFileNodeId: artifact.fileNodeId,
                     statementLink: artifact.downloadPath,
@@ -1028,7 +1021,7 @@ export async function executeWorkflowRun(input: {
     session: AuthSession;
     mode?: WorkflowRunModeValue;
     isTestRun?: boolean;
-    isDemo?: boolean;
+    triggerType?: string;
 }): Promise<WorkflowExecutionSummary> {
     const workflow = await prisma.workflow.findUnique({
         where: { id: input.workflowId },
@@ -1056,7 +1049,6 @@ export async function executeWorkflowRun(input: {
         statementPeriod,
         generatedAt,
         isTestRun: input.isTestRun ?? input.mode !== "LIVE",
-        isDemo: input.isDemo ?? false,
     };
 
     const workflowRun = await prisma.workflowRun.create({
@@ -1064,13 +1056,18 @@ export async function executeWorkflowRun(input: {
             workflowId: workflow.id,
             mode: input.mode ?? "DRY",
             status: "RUNNING",
-            triggerType: definition.trigger.type,
+            triggerType: input.triggerType ?? definition.trigger.type,
             inputSnapshot: runtimeInput,
             startedAt: new Date(),
         },
         select: {
             id: true,
         },
+    });
+
+    await prisma.workflow.update({
+        where: { id: workflow.id },
+        data: { stage: "IN_PROGRESS" },
     });
 
     const nodeResults: Record<string, WorkflowNodeExecutionResult> = {};
@@ -1155,6 +1152,11 @@ export async function executeWorkflowRun(input: {
             },
         });
 
+        await prisma.workflow.update({
+            where: { id: workflow.id },
+            data: { stage: "IDLE" },
+        });
+
         return {
             runId: workflowRun.id,
             status: "COMPLETED",
@@ -1172,6 +1174,11 @@ export async function executeWorkflowRun(input: {
                 },
                 completedAt: new Date(),
             },
+        });
+
+        await prisma.workflow.update({
+            where: { id: workflow.id },
+            data: { stage: "ERROR" },
         });
 
         throw error;

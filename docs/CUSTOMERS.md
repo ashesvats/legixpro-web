@@ -133,7 +133,7 @@ Current page capabilities:
 
 - dedicated customers workspace route at `app/(protected)/customers/page.tsx` with no in-page tab switcher
 - dedicated filters management sub-route at `app/(protected)/customers/filters/page.tsx`
-- filters management is accessed from the shared app sidebar navigation instead of page-level buttons
+- filters management is accessed from the customer workspace sidebar instead of the page header
 - filters route uses the same split workspace pattern as customers, with a left saved-filter sidebar and right create/edit viewer
 - customer-scoped left sidebar for controls with full-height layout in the customers workspace
 - customer data actions such as add/import are rendered in the right-side data pane above the table

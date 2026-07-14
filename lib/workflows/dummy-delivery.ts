@@ -17,7 +17,6 @@ const dummyDeliveryRequestBaseSchema = z.object({
     customerUid: z.string().trim().min(1),
     recipient: z.string().trim().min(1),
     isTestRun: z.boolean(),
-    isDemo: z.boolean().default(false),
     statementPeriod: statementPeriodSchema,
     artifactFileNodeId: z.string().cuid().nullable().optional(),
     statementLink: z.string().trim().min(1),
@@ -56,7 +55,6 @@ export const workflowReportFiltersSchema = z.object({
     channel: z.enum(["all", "email", "sms"]).default("all"),
     status: z.enum(["all", "accepted", "skipped", "failed"]).default("all"),
     isTestRun: z.enum(["all", "true", "false"]).default("all"),
-    isDemo: z.enum(["all", "true", "false"]).default("all"),
     dateFrom: z.string().trim().optional(),
     dateTo: z.string().trim().optional(),
 });
@@ -77,7 +75,6 @@ export type WorkflowReportLogRow = {
     recipient: string | null;
     status: DeliveryLogStatusValue;
     isTestRun: boolean;
-    isDemo: boolean;
     providerMode: "DUMMY";
     createdAt: Date;
 };
@@ -95,7 +92,6 @@ export type WorkflowReportRunSummary = {
     smsSkipped: number;
     smsFailed: number;
     isTestRun: boolean;
-    isDemo: boolean;
     startedAt: Date;
 };
 
@@ -151,7 +147,6 @@ type DeliveryLogContext = {
     customerUid: string;
     recipient?: string | null;
     isTestRun: boolean;
-    isDemo: boolean;
     statementPeriod: {
         from: string;
         to: string;
@@ -194,7 +189,6 @@ export async function recordDummyEmailDelivery(rawInput: unknown): Promise<Dummy
             recipient: input.recipient,
             status: "ACCEPTED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 workflowId: input.workflowId,
@@ -206,7 +200,6 @@ export async function recordDummyEmailDelivery(rawInput: unknown): Promise<Dummy
                 customerUid: input.customerUid,
                 recipient: input.recipient,
                 isTestRun: input.isTestRun,
-                isDemo: input.isDemo,
                 statementPeriod: input.statementPeriod,
                 artifactFileNodeId: input.artifactFileNodeId ?? null,
                 statementLink: input.statementLink,
@@ -245,7 +238,6 @@ export async function recordDummySmsDelivery(rawInput: unknown): Promise<DummyDe
             recipient: input.recipient,
             status: "ACCEPTED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 workflowId: input.workflowId,
@@ -257,7 +249,6 @@ export async function recordDummySmsDelivery(rawInput: unknown): Promise<DummyDe
                 customerUid: input.customerUid,
                 recipient: input.recipient,
                 isTestRun: input.isTestRun,
-                isDemo: input.isDemo,
                 statementPeriod: input.statementPeriod,
                 artifactFileNodeId: input.artifactFileNodeId ?? null,
                 statementLink: input.statementLink,
@@ -293,7 +284,6 @@ export async function recordSkippedEmailLog(input: DummyEmailSkipInput) {
             recipient: input.recipient ?? null,
             status: "SKIPPED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 statementPeriod: input.statementPeriod,
@@ -323,7 +313,6 @@ export async function recordSkippedSmsLog(input: DummySmsSkipInput) {
             recipient: input.recipient ?? null,
             status: "SKIPPED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 statementPeriod: input.statementPeriod,
@@ -353,7 +342,6 @@ export async function recordFailedEmailLog(input: DummyEmailFailureInput) {
             recipient: input.recipient ?? null,
             status: "FAILED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 statementPeriod: input.statementPeriod,
@@ -387,7 +375,6 @@ export async function recordFailedSmsLog(input: DummySmsFailureInput) {
             recipient: input.recipient ?? null,
             status: "FAILED",
             isTestRun: input.isTestRun,
-            isDemo: input.isDemo,
             providerMode: "DUMMY",
             requestPayload: toJsonValue({
                 statementPeriod: input.statementPeriod,
@@ -461,7 +448,6 @@ export function aggregateWorkflowReportRows(rows: WorkflowReportLogRow[]): Pick<
                 smsSkipped: 0,
                 smsFailed: 0,
                 isTestRun: row.isTestRun,
-                isDemo: row.isDemo,
                 startedAt: row.createdAt,
                 customerIds: new Set<string>(),
             };

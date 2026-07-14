@@ -147,7 +147,7 @@ export function TransactionsScopedSidebar({ search, summary, filters, selectedFi
                         className="flex-1 rounded-xl"
                         onClick={() => router.push('/transactions/filters')}
                     >
-                        Manage
+                        Manage Filters
                     </Button>
                 </div>
             </div>

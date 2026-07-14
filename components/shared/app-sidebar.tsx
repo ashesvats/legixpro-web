@@ -12,6 +12,11 @@ import {
   SidebarHeader,
   SidebarSeparator,
   SidebarRail,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
 } from "@/components/ui/sidebar"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -25,8 +30,9 @@ import {
   File01Icon,
   TransactionIcon,
   Share08Icon,
+  MoreHorizontalCircle01Icon,
 } from "@hugeicons/core-free-icons"
-import { NavResourceList } from "./nav-resource-list"
+import Link from "next/link"
 
 type AppSidebarUser = {
   name: string
@@ -81,30 +87,30 @@ const data = {
         },
       ],
     },
-    {
-      title: "Statement Templates",
-      url: "/statement-template",
-      icon: (
-        <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />
-      ),
-    },
-    {
-      title: "Workflows",
-      url: "/workflows",
-      icon: (
-        <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />
-      ),
-      items: [
-        {
-          title: "Builder",
-          url: "/workflows",
-        },
-        {
-          title: "Reports",
-          url: "/workflows/reports",
-        },
-      ],
-    },
+    // {
+    //   title: "Statement Templates",
+    //   url: "/statement-template",
+    //   icon: (
+    //     <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />
+    //   ),
+    // },
+    // {
+    //   title: "Workflows",
+    //   url: "/workflows",
+    //   icon: (
+    //     <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />
+    //   ),
+    //   items: [
+    //     {
+    //       title: "Builder",
+    //       url: "/workflows",
+    //     },
+    //     {
+    //       title: "Reports",
+    //       url: "/workflows/reports",
+    //     },
+    //   ],
+    // },
     {
       title: "Files",
       url: "/files",
@@ -176,28 +182,59 @@ export function AppSidebar({
 }: React.ComponentProps<typeof Sidebar> & { user: AppSidebarUser }) {
   return (
     <Sidebar
-      collapsible="offcanvas"
+      collapsible="icon"
       variant="sidebar"
       {...props}
     >
       <SidebarHeader >
         <TeamSwitcher teams={data.teams} />
-        <SidebarSeparator className="mx-0" />
-        <NavMain items={data.navMain} />
       </SidebarHeader>
       <SidebarContent>
-        <NavResourceList
-          title="Templates"
-          items={data.templates}
-          moreHref="/statement-template"
-          moreLabel="Templates"
-        />
-        <NavResourceList
-          title="Workflows"
-          items={data.workflows}
-          moreHref="/workflows"
-          moreLabel="Workflows"
-        />
+        <NavMain items={data.navMain} />
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel>Templates</SidebarGroupLabel>
+          <SidebarMenu>
+            {data.templates.map((item) => (
+              <SidebarMenuItem key={item.name}>
+                <SidebarMenuButton asChild tooltip={item.name}>
+                  <Link href={item.url}>
+                    <span>{item.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild className="text-sidebar-foreground/70">
+                <Link href={"/statement-template"}>
+                  <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
+                  <span>More</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel>Workflows</SidebarGroupLabel>
+          <SidebarMenu>
+            {data.workflows.map((item) => (
+              <SidebarMenuItem key={item.name}>
+                <SidebarMenuButton asChild tooltip={item.name}>
+                  <Link href={item.url}>
+                    <span>{item.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild className="text-sidebar-foreground/70">
+                <Link href="/workflows">
+                  <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
+                  <span>More</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3 pt-2">
         <NavUser user={user} />

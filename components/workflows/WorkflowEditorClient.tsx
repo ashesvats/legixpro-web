@@ -2,7 +2,6 @@
 
 import "@xyflow/react/dist/style.css";
 
-import Link from "next/link";
 import { startTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -24,6 +23,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
     Alert01Icon,
+    ArrowDown01Icon,
     Calendar01Icon,
     CheckmarkCircle02Icon,
     CloudUploadIcon,
@@ -36,13 +36,15 @@ import {
 } from "@hugeicons/core-free-icons";
 import {
     listWorkflowRuns,
-    publishWorkflow,
     runWorkflowDryRun,
+    runWorkflowNow,
+    setWorkflowStatus,
     updateWorkflowDraft,
     type WorkflowEditorCatalogs,
     type WorkflowRunHistoryItem,
     type WorkflowStatusView,
 } from "@/app/actions/workflow_actions";
+import type { WorkflowExecutionSummary } from "@/lib/workflows/runtime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,6 +53,12 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -316,10 +324,6 @@ function EditorSurface({
     );
 }
 
-function formatWorkflowStatus(status: WorkflowStatusView) {
-    return status === "published" ? "Published" : status === "archived" ? "Archived" : "Draft";
-}
-
 function getMessageTone(message: string) {
     const normalizedMessage = message.toLowerCase();
 
@@ -375,6 +379,28 @@ function getMessageMeta(message: string) {
     };
 }
 
+const statusLabelMap: Record<WorkflowStatusView, string> = {
+    active: "Active",
+    inactive: "Inactive",
+    archive: "Archive",
+};
+
+function formatExecutionSummary(summary: WorkflowExecutionSummary): string {
+    const parts: string[] = [];
+
+    for (const result of Object.values(summary.nodeResults)) {
+        if (result.kind === "statement") {
+            parts.push(`${result.artifacts.length} statement(s) generated, ${result.skippedCustomers.length} skipped`);
+            continue;
+        }
+
+        const channelLabel = result.channel === "email" ? "emails" : result.channel === "sms" ? "sms" : "whatsapp";
+        parts.push(`${channelLabel}: ${result.successCount} sent / ${result.skippedCount} skipped / ${result.failedCount} failed`);
+    }
+
+    return parts.join(" · ");
+}
+
 export function WorkflowEditorClient({
     workflowId,
     initialName,
@@ -396,20 +422,20 @@ export function WorkflowEditorClient({
     const [runs, setRuns] = useState(initialRuns);
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialDefinition.nodes[0]?.id ?? null);
     const [message, setMessage] = useState<string | null>(null);
+    const [lastRunSummary, setLastRunSummary] = useState<WorkflowExecutionSummary | null>(null);
     const [isSaving, setIsSaving] = useState(false);
-    const [isPublishing, setIsPublishing] = useState(false);
+    const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
     const [isRunningDry, setIsRunningDry] = useState(false);
-    const [leftPanelTab, setLeftPanelTab] = useState<"canvas" | "details" | "json">("canvas");
+    const [isRunningNow, setIsRunningNow] = useState(false);
+    const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [rightPanelTab, setRightPanelTab] = useState<"inspector" | "validation" | "runs">("inspector");
 
     const validationIssues = validateWorkflowDefinition(definition, catalogs);
     const planner = planWorkflowExecution(definition);
-    const publishBlockingIssues = getWorkflowBlockingIssues(definition, catalogs, "publish");
     const runBlockingIssues = getWorkflowBlockingIssues(definition, catalogs, "run");
     const selectedNode = definition.nodes.find((node) => node.id === selectedNodeId) ?? null;
     const flowNodes = toFlowNodes(definition, editorState, selectedNodeId, catalogs);
     const flowEdges = toFlowEdges(definition);
-    const nodeCount = definition.nodes.length;
     const selectedNodeConnections = selectedNode
         ? definition.edges
             .filter((edge) => edge.from === selectedNode.id)
@@ -448,7 +474,6 @@ export function WorkflowEditorClient({
             },
         }));
         setSelectedNodeId(nodeId);
-        setLeftPanelTab("canvas");
         setRightPanelTab("inspector");
     };
 
@@ -582,27 +607,27 @@ export function WorkflowEditorClient({
         }
     };
 
-    const publish = async () => {
-        if (isPublishing) {
+    const changeStatus = async (nextStatus: WorkflowStatusView) => {
+        if (isUpdatingStatus || status === nextStatus) {
             return;
         }
 
         setMessage(null);
-        setIsPublishing(true);
+        setIsUpdatingStatus(true);
         try {
-            const response = await publishWorkflow({ workflowId });
+            const response = await setWorkflowStatus({ workflowId, status: nextStatus });
             if (!response.success) {
                 setMessage(response.error);
                 return;
             }
 
             setStatus(response.data.status);
-            setMessage("Workflow published.");
+            setMessage(`Workflow marked ${response.data.status}.`);
             startTransition(() => {
                 router.refresh();
             });
         } finally {
-            setIsPublishing(false);
+            setIsUpdatingStatus(false);
         }
     };
 
@@ -642,7 +667,10 @@ export function WorkflowEditorClient({
                 return;
             }
 
-            setMessage(`Test run completed for ${runResponse.data.statementPeriod.from} to ${runResponse.data.statementPeriod.to}.`);
+            setLastRunSummary(runResponse.data);
+            setMessage(
+                `Test run completed for ${runResponse.data.statementPeriod.from} to ${runResponse.data.statementPeriod.to}. ${formatExecutionSummary(runResponse.data)}`,
+            );
             const refreshedRuns = await fetchRuns();
             if (refreshedRuns) {
                 setRuns(refreshedRuns);
@@ -652,6 +680,37 @@ export function WorkflowEditorClient({
             });
         } finally {
             setIsRunningDry(false);
+        }
+    };
+
+    const runNow = async () => {
+        if (isRunningNow || status === "archive") {
+            return;
+        }
+
+        setMessage(null);
+        setIsRunningNow(true);
+        try {
+            const response = await runWorkflowNow({ workflowId });
+            if (!response.success) {
+                setMessage(response.error);
+                return;
+            }
+
+            setLastRunSummary(response.data);
+            setMessage(
+                `Run now completed for ${response.data.statementPeriod.from} to ${response.data.statementPeriod.to}. ${formatExecutionSummary(response.data)}`,
+            );
+            const refreshedRuns = await fetchRuns();
+            if (refreshedRuns) {
+                setRuns(refreshedRuns);
+                setRightPanelTab("runs");
+            }
+            startTransition(() => {
+                router.refresh();
+            });
+        } finally {
+            setIsRunningNow(false);
         }
     };
 
@@ -665,59 +724,166 @@ export function WorkflowEditorClient({
 
     return (
         <ReactFlowProvider>
-            <div className="flex min-h-[calc(100svh-2rem)] flex-col gap-4 p-3 lg:p-4">
-                <EditorSurface className="p-5 lg:p-7">
-                    <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-                        <div className="space-y-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="text-[2rem] font-semibold tracking-[-0.04em] text-slate-900">
-                                    {name || "Untitled workflow"}
-                                </h1>
-                                <Badge variant={status === "published" ? "default" : "secondary"} className="rounded-full px-3 py-1">
-                                    {formatWorkflowStatus(status)}
-                                </Badge>
-                                <Badge variant="outline" className="rounded-full px-3 py-1">
-                                    v{version}
-                                </Badge>
-                                <Badge variant="outline" className="rounded-full px-3 py-1">
-                                    {nodeCount} {nodeCount === 1 ? "node" : "nodes"}
-                                </Badge>
-                            </div>
-                            <p className="max-w-3xl text-sm text-slate-500">
-                                {description || "Design your workflow by building nodes and connecting them."}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-3">
-                            <Button variant="outline" className="h-11 rounded-2xl px-5" asChild>
-                                <Link href={`/workflows/reports?workflowId=${workflowId}`}>
-                                    View Reports
-                                </Link>
-                            </Button>
-                            <Button variant="outline" className="h-11 rounded-2xl px-5" onClick={saveDraft} disabled={isSaving}>
-                                <HugeiconsIcon icon={FloppyDiskIcon} strokeWidth={2} size={18} />
-                                Save
-                            </Button>
-                            <Button
-                                variant="outline"
-                                className="h-11 rounded-2xl px-5"
-                                onClick={runDry}
-                                disabled={isRunningDry || runBlockingIssues.length > 0 || planner.hasCycle}
-                            >
-                                <HugeiconsIcon icon={PlayCircleIcon} strokeWidth={2} size={18} />
-                                Test Run
-                            </Button>
+            <div className="flex min-h-[calc(100svh-2rem)] flex-col gap-4 p-3 lg:p-4 xl:min-h-0 xl:flex-1 xl:overflow-hidden">
+                <div className="flex flex-wrap justify-end gap-3 px-1 py-2">
+                    <div className="flex">
+                        <Button
+                            variant="outline"
+                            className="h-11 rounded-r-none px-5"
+                            onClick={saveDraft}
+                            disabled={isSaving}
+                        >
+                            <HugeiconsIcon icon={FloppyDiskIcon} strokeWidth={2} size={18} />
+                            Save
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    className="-ml-px h-11 rounded-l-none px-3"
+                                    aria-label="Open save options"
+                                >
+                                    <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} size={18} />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => setIsDetailsOpen(true)}>
+                                    Edit Details
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+                    <Button
+                        variant="outline"
+                        className="h-11 rounded-2xl px-5"
+                        onClick={runDry}
+                        disabled={isRunningDry || runBlockingIssues.length > 0 || planner.hasCycle}
+                    >
+                        <HugeiconsIcon icon={PlayCircleIcon} strokeWidth={2} size={18} />
+                        Test
+                    </Button>
+                    <Button
+                        variant="outline"
+                        className="h-11 rounded-2xl px-5"
+                        onClick={runNow}
+                        disabled={isRunningNow || status === "archive"}
+                    >
+                        <HugeiconsIcon icon={PlayCircleIcon} strokeWidth={2} size={18} />
+                        {isRunningNow ? "Running..." : "Run now"}
+                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                             <Button
                                 className="h-11 rounded-2xl px-5 shadow-sm"
-                                onClick={publish}
-                                disabled={isPublishing || publishBlockingIssues.length > 0 || planner.hasCycle}
+                                disabled={isUpdatingStatus}
                             >
                                 <HugeiconsIcon icon={CloudUploadIcon} strokeWidth={2} size={18} />
-                                Publish
+                                {statusLabelMap[status]}
                             </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem disabled={status === "active"} onClick={() => changeStatus("active")}>
+                                Activate
+                            </DropdownMenuItem>
+                            <DropdownMenuItem disabled={status === "inactive"} onClick={() => changeStatus("inactive")}>
+                                Deactivate
+                            </DropdownMenuItem>
+                            <DropdownMenuItem disabled={status === "archive"} onClick={() => changeStatus("archive")}>
+                                Archive
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+
+                <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+                    <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl">
+                        <DialogHeader>
+                            <DialogTitle>Edit Details</DialogTitle>
+                        </DialogHeader>
+
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="workflow-editor-name">Workflow name</Label>
+                                <Input
+                                    id="workflow-editor-name"
+                                    value={name}
+                                    onChange={(event) => setName(event.target.value)}
+                                    className="h-11 rounded-xl"
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label>Trigger cron</Label>
+                                <Input
+                                    value={definition.trigger.cron}
+                                    onChange={(event) =>
+                                        setDefinition((current) => ({
+                                            ...current,
+                                            trigger: {
+                                                ...current.trigger,
+                                                cron: event.target.value,
+                                            },
+                                        }))
+                                    }
+                                    className="h-11 rounded-xl"
+                                />
+                            </div>
+                            <div className="grid gap-2 lg:col-span-2">
+                                <Label htmlFor="workflow-editor-description">Description</Label>
+                                <Textarea
+                                    id="workflow-editor-description"
+                                    value={description}
+                                    onChange={(event) => setDescription(event.target.value)}
+                                    className="min-h-28 rounded-2xl"
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label>Statement period strategy</Label>
+                                <Select
+                                    value={definition.inputs.statementPeriod.strategy}
+                                    onValueChange={(value) =>
+                                        setDefinition((current) => ({
+                                            ...current,
+                                            inputs: {
+                                                ...current.inputs,
+                                                statementPeriod: {
+                                                    strategy: value as WorkflowDefinition["inputs"]["statementPeriod"]["strategy"],
+                                                },
+                                            },
+                                        }))
+                                    }
+                                >
+                                    <SelectTrigger className="h-11 rounded-xl">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="previous_calendar_month">Previous calendar month</SelectItem>
+                                        <SelectItem value="previous_calendar_quarter">Previous calendar quarter</SelectItem>
+                                        <SelectItem value="previous_calendar_week">Previous calendar week</SelectItem>
+                                        <SelectItem value="current_calendar_month">Current calendar month</SelectItem>
+                                        <SelectItem value="custom_range">Custom range</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="grid gap-2">
+                                <Label>Execution plan</Label>
+                                <div className="flex h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">
+                                    {planner.hasCycle ? "Cycle detected" : `${planner.nodeOrder.length} node(s) in topological order`}
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                </EditorSurface>
+
+                        <div className="grid gap-4 border-t border-slate-200 pt-4">
+                            <div className="grid gap-2">
+                                <Label>Workflow definition</Label>
+                                <Textarea value={JSON.stringify(definition, null, 2)} readOnly className="min-h-64 rounded-2xl font-mono text-xs" />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label>Editor layout state</Label>
+                                <Textarea value={JSON.stringify(editorState, null, 2)} readOnly className="min-h-48 rounded-2xl font-mono text-xs" />
+                            </div>
+                        </div>
+                    </DialogContent>
+                </Dialog>
 
                 {message ? (
                     <div className={cn("w-full rounded-2xl border px-4 py-4 shadow-sm", getMessageMeta(message).className)}>
@@ -735,198 +901,109 @@ export function WorkflowEditorClient({
                     </div>
                 ) : null}
 
+                {lastRunSummary ? (
+                    <div className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm">
+                        <p className="text-sm font-semibold text-slate-900">Last Run Results</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {Object.entries(lastRunSummary.nodeResults).map(([nodeId, result]) => (
+                                result.kind === "statement" ? (
+                                    <Badge key={nodeId} variant="secondary" className="rounded-full px-3 py-1">
+                                        {result.artifacts.length} statement(s) generated · {result.skippedCustomers.length} skipped
+                                    </Badge>
+                                ) : (
+                                    <Badge key={nodeId} variant="secondary" className="rounded-full px-3 py-1">
+                                        {result.channel}: {result.successCount} sent · {result.skippedCount} skipped · {result.failedCount} failed
+                                    </Badge>
+                                )
+                            ))}
+                        </div>
+                    </div>
+                ) : null}
+
                 <div className="rounded-2xl border border-sky-200/70 bg-sky-50/80 px-4 py-4 text-sm text-sky-900 shadow-sm">
                     Test runs render statement files and channel payloads, but they never send real email or SMS. Delivery analytics are written to the workflow reports page only.
                 </div>
 
-                <div className="grid min-h-0 gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(320px,3fr)]">
-                    <EditorSurface className="min-h-0 overflow-hidden">
-                        <Tabs value={leftPanelTab} onValueChange={(value) => setLeftPanelTab(value as "canvas" | "details" | "json")} className="flex h-full min-h-0 flex-col">
-                            <div className="flex flex-col gap-4 border-b border-slate-200/80 px-5 py-5 lg:flex-row lg:items-start lg:justify-between lg:px-7 lg:py-6">
-                                <div className="space-y-1">
-                                    <h2 className="text-[1.75rem] font-semibold tracking-[-0.03em] text-slate-900">Workflow Builder</h2>
-                                    <p className="text-sm text-slate-500">
-                                        Design your workflow by building nodes and connecting them.
-                                    </p>
-                                </div>
-                                <TabsList className="h-auto rounded-2xl bg-slate-100 p-1">
-                                    <TabsTrigger value="canvas" className="rounded-xl px-4 py-2.5">Canvas</TabsTrigger>
-                                    <TabsTrigger value="details" className="rounded-xl px-4 py-2.5">Workflow Details</TabsTrigger>
-                                    <TabsTrigger value="json" className="rounded-xl px-4 py-2.5">Persisted JSON</TabsTrigger>
-                                </TabsList>
+                <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(320px,3fr)]">
+                    <div className="flex min-h-0 flex-col gap-5">
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="space-y-1">
+                                <h3 className="text-2xl font-semibold tracking-[-0.03em] text-slate-900">Node Sections</h3>
+                                <p className="text-sm text-slate-500">
+                                    Add nodes to the canvas and connect them to define your workflow.
+                                </p>
                             </div>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" className="h-11 rounded-2xl px-4 sm:self-start">
+                                        <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} size={18} />
+                                        Add Node
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-72">
+                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("statement.run_template")}>
+                                        <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-primary">
+                                            <HugeiconsIcon icon={File01Icon} strokeWidth={2} size={18} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-slate-900">Statement Template</p>
+                                            <p className="text-xs text-slate-500">Add a statement template execution node</p>
+                                        </div>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("communication.email")}>
+                                        <div className="flex size-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-slate-900">Email</p>
+                                            <p className="text-xs text-slate-500">Add a dummy email communication node</p>
+                                        </div>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("communication.sms")}>
+                                        <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-slate-900">SMS</p>
+                                            <p className="text-xs text-slate-500">Add a dummy SMS communication node</p>
+                                        </div>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem disabled className="gap-3 rounded-xl py-3 opacity-70">
+                                        <div className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="font-medium text-slate-900">WhatsApp</p>
+                                            <p className="text-xs text-slate-500">Coming soon</p>
+                                        </div>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
 
-                            <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-5 lg:px-6 lg:pb-6">
-                                <TabsContent value="canvas" className="mt-0 flex min-h-0 flex-1 flex-col gap-5">
-                                    <div className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.04)]">
-                                        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                            <div className="space-y-1">
-                                            <h3 className="text-2xl font-semibold tracking-[-0.03em] text-slate-900">Node Sections</h3>
-                                            <p className="text-sm text-slate-500">
-                                                Add nodes to the canvas and connect them to define your workflow.
-                                            </p>
-                                        </div>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button variant="outline" className="h-11 rounded-2xl px-4 sm:self-start">
-                                                        <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} size={18} />
-                                                        Add Node
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end" className="w-72">
-                                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("statement.run_template")}>
-                                                        <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-primary">
-                                                            <HugeiconsIcon icon={File01Icon} strokeWidth={2} size={18} />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <p className="font-medium text-slate-900">Statement Template</p>
-                                                            <p className="text-xs text-slate-500">Add a statement template execution node</p>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("communication.email")}>
-                                                        <div className="flex size-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <p className="font-medium text-slate-900">Email</p>
-                                                            <p className="text-xs text-slate-500">Add a dummy email communication node</p>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem className="gap-3 rounded-xl py-3" onClick={() => addNode("communication.sms")}>
-                                                        <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <p className="font-medium text-slate-900">SMS</p>
-                                                            <p className="text-xs text-slate-500">Add a dummy SMS communication node</p>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem disabled className="gap-3 rounded-xl py-3 opacity-70">
-                                                        <div className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                                                            <HugeiconsIcon icon={Message01Icon} strokeWidth={2} size={18} />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <p className="font-medium text-slate-900">WhatsApp</p>
-                                                            <p className="text-xs text-slate-500">Coming soon</p>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </div>
-                                    </div>
-
-                                    <div className="min-h-[520px] flex-1 overflow-hidden rounded-[24px] border border-slate-200/80 bg-white">
-                                        <ReactFlow
-                                            nodes={flowNodes}
-                                            edges={flowEdges}
-                                            nodeTypes={nodeTypes}
-                                            fitView
-                                            fitViewOptions={{ padding: 0.2 }}
-                                            defaultViewport={editorState.viewport}
-                                            onNodesChange={onNodesChange}
-                                            onConnect={onConnect}
-                                            isValidConnection={isValidConnection}
-                                            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-                                        >
-                                            <Background
-                                                variant={BackgroundVariant.Dots}
-                                                gap={26}
-                                                size={1.2}
-                                                color="#d8e0ea"
-                                            />
-                                            <Controls position="bottom-left" />
-                                        </ReactFlow>
-                                    </div>
-                                </TabsContent>
-
-                                <TabsContent value="details" className="mt-0">
-                                    <div className="grid gap-4 lg:grid-cols-2">
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="workflow-editor-name">Workflow name</Label>
-                                            <Input
-                                                id="workflow-editor-name"
-                                                value={name}
-                                                onChange={(event) => setName(event.target.value)}
-                                                className="h-11 rounded-xl"
-                                            />
-                                        </div>
-                                        <div className="grid gap-2">
-                                            <Label>Trigger cron</Label>
-                                            <Input
-                                                value={definition.trigger.cron}
-                                                onChange={(event) =>
-                                                    setDefinition((current) => ({
-                                                        ...current,
-                                                        trigger: {
-                                                            ...current.trigger,
-                                                            cron: event.target.value,
-                                                        },
-                                                    }))
-                                                }
-                                                className="h-11 rounded-xl"
-                                            />
-                                        </div>
-                                        <div className="grid gap-2 lg:col-span-2">
-                                            <Label htmlFor="workflow-editor-description">Description</Label>
-                                            <Textarea
-                                                id="workflow-editor-description"
-                                                value={description}
-                                                onChange={(event) => setDescription(event.target.value)}
-                                                className="min-h-28 rounded-2xl"
-                                            />
-                                        </div>
-                                        <div className="grid gap-2">
-                                            <Label>Statement period strategy</Label>
-                                            <Select
-                                                value={definition.inputs.statementPeriod.strategy}
-                                                onValueChange={(value) =>
-                                                    setDefinition((current) => ({
-                                                        ...current,
-                                                        inputs: {
-                                                            ...current.inputs,
-                                                            statementPeriod: {
-                                                                strategy: value as WorkflowDefinition["inputs"]["statementPeriod"]["strategy"],
-                                                            },
-                                                        },
-                                                    }))
-                                                }
-                                            >
-                                                <SelectTrigger className="h-11 rounded-xl">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="previous_calendar_month">Previous calendar month</SelectItem>
-                                                    <SelectItem value="previous_calendar_quarter">Previous calendar quarter</SelectItem>
-                                                    <SelectItem value="previous_calendar_week">Previous calendar week</SelectItem>
-                                                    <SelectItem value="current_calendar_month">Current calendar month</SelectItem>
-                                                    <SelectItem value="custom_range">Custom range</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <div className="grid gap-2">
-                                            <Label>Execution plan</Label>
-                                            <div className="flex h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">
-                                                {planner.hasCycle ? "Cycle detected" : `${planner.nodeOrder.length} node(s) in topological order`}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </TabsContent>
-
-                                <TabsContent value="json" className="mt-0">
-                                    <div className="grid gap-4">
-                                        <div className="grid gap-2">
-                                            <Label>Workflow definition</Label>
-                                            <Textarea value={JSON.stringify(definition, null, 2)} readOnly className="min-h-64 rounded-2xl font-mono text-xs" />
-                                        </div>
-                                        <div className="grid gap-2">
-                                            <Label>Editor layout state</Label>
-                                            <Textarea value={JSON.stringify(editorState, null, 2)} readOnly className="min-h-48 rounded-2xl font-mono text-xs" />
-                                        </div>
-                                    </div>
-                                </TabsContent>
-                            </div>
-                        </Tabs>
-                    </EditorSurface>
+                        <div className="min-h-[520px] flex-1 overflow-hidden rounded-[24px] border border-slate-200/80 bg-white xl:min-h-0">
+                            <ReactFlow
+                                nodes={flowNodes}
+                                edges={flowEdges}
+                                nodeTypes={nodeTypes}
+                                fitView
+                                fitViewOptions={{ padding: 0.2 }}
+                                defaultViewport={editorState.viewport}
+                                onNodesChange={onNodesChange}
+                                onConnect={onConnect}
+                                isValidConnection={isValidConnection}
+                                onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+                            >
+                                <Background
+                                    variant={BackgroundVariant.Dots}
+                                    gap={26}
+                                    size={1.2}
+                                    color="#d8e0ea"
+                                />
+                                <Controls position="bottom-left" />
+                            </ReactFlow>
+                        </div>
+                    </div>
 
                     <EditorSurface className="min-h-0 overflow-hidden">
                         <Tabs value={rightPanelTab} onValueChange={(value) => setRightPanelTab(value as "inspector" | "validation" | "runs")} className="flex h-full min-h-0 flex-col">

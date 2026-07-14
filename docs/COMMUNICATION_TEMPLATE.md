@@ -16,6 +16,8 @@ Communication templates now include separate routes per channel:
 
 Dashboard quick access includes a dedicated **Communication Templates** section with links to all three modules.
 
+Each list route uses the protected-shell header with a sidebar trigger and single page-title breadcrumb.
+
 ## Shared Mapping Contract
 
 All communication channels share customer-level placeholders defined by the email template variable contract:

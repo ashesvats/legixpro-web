@@ -40,8 +40,11 @@ const workflowIdSchema = z.object({
   workflowId: z.string().cuid(),
 });
 
-const runWorkflowSchema = workflowIdSchema.extend({
-  isDemo: z.boolean().optional(),
+const runWorkflowSchema = workflowIdSchema;
+
+const setWorkflowStatusSchema = z.object({
+  workflowId: z.string().cuid(),
+  status: z.enum(['active', 'inactive', 'archive']),
 });
 
 const updateWorkflowSchema = z.object({
@@ -57,16 +60,17 @@ const updateWorkflowSchema = z.object({
   baseVersion: z.number().int().positive(),
 });
 
-export type WorkflowStatusView = 'draft' | 'published' | 'archived';
+export type WorkflowStatusView = 'active' | 'inactive' | 'archive';
+export type WorkflowStageView = 'idle' | 'in_progress' | 'error';
 
 export type WorkflowListItem = {
   id: string;
   name: string;
   description: string | null;
   status: WorkflowStatusView;
+  stage: WorkflowStageView;
   version: number;
   updatedAt: Date;
-  publishedAt: Date | null;
   updatedBy: string;
 };
 
@@ -77,6 +81,7 @@ export type WorkflowEditorPayload = {
   name: string;
   description: string | null;
   status: WorkflowStatusView;
+  stage: WorkflowStageView;
   version: number;
   definition: WorkflowDefinition;
   editorState: WorkflowEditorState;
@@ -109,12 +114,23 @@ type ActionResponse<T = void> =
 
 function mapWorkflowStatus(status: string): WorkflowStatusView {
   switch (status) {
-    case 'PUBLISHED':
-      return 'published';
-    case 'ARCHIVED':
-      return 'archived';
+    case 'INACTIVE':
+      return 'inactive';
+    case 'ARCHIVE':
+      return 'archive';
     default:
-      return 'draft';
+      return 'active';
+  }
+}
+
+function mapWorkflowStage(stage: string): WorkflowStageView {
+  switch (stage) {
+    case 'IN_PROGRESS':
+      return 'in_progress';
+    case 'ERROR':
+      return 'error';
+    default:
+      return 'idle';
   }
 }
 
@@ -187,15 +203,11 @@ function buildLogWhere(filters: WorkflowReportFilters, channel: 'email' | 'sms')
   const isTestRun = filters.isTestRun === 'all'
     ? undefined
     : filters.isTestRun === 'true';
-  const isDemo = filters.isDemo === 'all'
-    ? undefined
-    : filters.isDemo === 'true';
 
   return {
     workflowId: filters.workflowId,
     status,
     isTestRun,
-    isDemo,
     ...(createdAt ? { createdAt } : {}),
     ...(filters.channel !== 'all' && filters.channel !== channel ? { id: '__never__' } : {}),
   };
@@ -429,9 +441,9 @@ export async function listWorkflows(): Promise<WorkflowListItem[]> {
       name: true,
       description: true,
       status: true,
+      stage: true,
       version: true,
       updatedAt: true,
-      publishedAt: true,
       updatedByUser: {
         select: {
           email: true,
@@ -448,9 +460,9 @@ export async function listWorkflows(): Promise<WorkflowListItem[]> {
     name: workflow.name,
     description: workflow.description,
     status: mapWorkflowStatus(workflow.status),
+    stage: mapWorkflowStage(workflow.stage),
     version: workflow.version,
     updatedAt: workflow.updatedAt,
-    publishedAt: workflow.publishedAt,
     updatedBy: toDisplayUserName(workflow.updatedByUser),
   }));
 }
@@ -479,7 +491,6 @@ export async function getWorkflowReportData(input: unknown): Promise<ActionRespo
         recipient: true,
         status: true,
         isTestRun: true,
-        isDemo: true,
         providerMode: true,
         createdAt: true,
         workflow: {
@@ -504,7 +515,6 @@ export async function getWorkflowReportData(input: unknown): Promise<ActionRespo
         recipient: true,
         status: true,
         isTestRun: true,
-        isDemo: true,
         providerMode: true,
         createdAt: true,
         workflow: {
@@ -532,7 +542,6 @@ export async function getWorkflowReportData(input: unknown): Promise<ActionRespo
       recipient: log.recipient,
       status: mapDeliveryStatus(log.status),
       isTestRun: log.isTestRun,
-      isDemo: log.isDemo,
       providerMode: log.providerMode,
       createdAt: log.createdAt,
     })),
@@ -550,7 +559,6 @@ export async function getWorkflowReportData(input: unknown): Promise<ActionRespo
       recipient: log.recipient,
       status: mapDeliveryStatus(log.status),
       isTestRun: log.isTestRun,
-      isDemo: log.isDemo,
       providerMode: log.providerMode,
       createdAt: log.createdAt,
     })),
@@ -584,6 +592,7 @@ export async function getWorkflowForEditor(input: unknown): Promise<ActionRespon
       name: true,
       description: true,
       status: true,
+      stage: true,
       version: true,
       definition: true,
       editorState: true,
@@ -605,6 +614,7 @@ export async function getWorkflowForEditor(input: unknown): Promise<ActionRespon
       name: workflow.name,
       description: workflow.description,
       status: mapWorkflowStatus(workflow.status),
+      stage: mapWorkflowStage(workflow.stage),
       version: workflow.version,
       definition,
       editorState,
@@ -630,7 +640,6 @@ export async function createWorkflow(input: unknown): Promise<ActionResponse<{ i
       description: parsed.data.description?.trim() || null,
       definition,
       editorState,
-      status: 'DRAFT',
       version: 1,
       createdByUserId: session.user.id,
       updatedByUserId: session.user.id,
@@ -690,7 +699,6 @@ export async function updateWorkflowDraft(input: unknown): Promise<ActionRespons
       description: parsed.data.description?.trim() || null,
       definition: definitionParse.data,
       editorState: editorStateParse.data,
-      status: 'DRAFT',
       version: { increment: 1 },
       updatedByUserId: session.user.id,
     },
@@ -712,45 +720,33 @@ export async function updateWorkflowDraft(input: unknown): Promise<ActionRespons
   };
 }
 
-export async function publishWorkflow(input: unknown): Promise<ActionResponse<{ status: WorkflowStatusView }>> {
+const statusViewToDbValue: Record<WorkflowStatusView, 'ACTIVE' | 'INACTIVE' | 'ARCHIVE'> = {
+  active: 'ACTIVE',
+  inactive: 'INACTIVE',
+  archive: 'ARCHIVE',
+};
+
+export async function setWorkflowStatus(input: unknown): Promise<ActionResponse<{ status: WorkflowStatusView }>> {
   const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
 
-  const parsed = workflowIdSchema.safeParse(input);
+  const parsed = setWorkflowStatusSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: 'Invalid workflow id.' };
+    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid workflow status update.' };
   }
 
-  const workflow = await prisma.workflow.findUnique({
+  const existing = await prisma.workflow.findUnique({
     where: { id: parsed.data.workflowId },
-    select: {
-      id: true,
-      status: true,
-      definition: true,
-    },
+    select: { id: true },
   });
 
-  if (!workflow) {
+  if (!existing) {
     return { success: false, error: 'Workflow not found.' };
   }
 
-  const definition = migrateWorkflowDefinition(workflow.definition);
-  const catalog = await getWorkflowEditorCatalogs();
-  const validationIssues = getWorkflowBlockingIssues(definition, catalog, 'publish');
-  if (validationIssues.length > 0) {
-    return { success: false, error: validationIssues[0]?.message ?? 'Workflow cannot be published yet.' };
-  }
-
-  const planner = planWorkflowExecution(definition);
-  if (planner.hasCycle) {
-    return { success: false, error: 'Workflow graph contains a cycle. Remove the loop before publishing.' };
-  }
-
-  const now = new Date();
   const updated = await prisma.workflow.update({
     where: { id: parsed.data.workflowId },
     data: {
-      status: 'PUBLISHED',
-      publishedAt: now,
+      status: statusViewToDbValue[parsed.data.status],
       updatedByUserId: session.user.id,
     },
     select: {
@@ -781,12 +777,17 @@ export async function runWorkflowDryRun(input: unknown): Promise<ActionResponse<
     const workflow = await prisma.workflow.findUnique({
       where: { id: parsed.data.workflowId },
       select: {
+        status: true,
         definition: true,
       },
     });
 
     if (!workflow) {
       return { success: false, error: 'Workflow not found.' };
+    }
+
+    if (workflow.status === 'ARCHIVE') {
+      return { success: false, error: 'Archived workflows cannot be tested. Reactivate the workflow first.' };
     }
 
     const definition = migrateWorkflowDefinition(workflow.definition);
@@ -801,7 +802,68 @@ export async function runWorkflowDryRun(input: unknown): Promise<ActionResponse<
       session,
       mode: 'DRY',
       isTestRun: true,
-      isDemo: parsed.data.isDemo ?? false,
+      triggerType: 'test',
+    });
+
+    revalidatePath('/workflows');
+    revalidatePath('/workflows/reports');
+    revalidatePath(`/workflows/${parsed.data.workflowId}/edit`);
+
+    return {
+      success: true,
+      data: summary,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Workflow execution failed.',
+    };
+  }
+}
+
+export async function runWorkflowNow(input: unknown): Promise<ActionResponse<WorkflowExecutionSummary>> {
+  const session = await requireAccessPolicy(ACCESS_POLICIES.actions.workflowsWrite);
+
+  const parsed = runWorkflowSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: 'Invalid workflow id.' };
+  }
+
+  try {
+    const workflow = await prisma.workflow.findUnique({
+      where: { id: parsed.data.workflowId },
+      select: {
+        status: true,
+        definition: true,
+      },
+    });
+
+    if (!workflow) {
+      return { success: false, error: 'Workflow not found.' };
+    }
+
+    if (workflow.status === 'ARCHIVE') {
+      return { success: false, error: 'Archived workflows cannot be run now. Reactivate the workflow first.' };
+    }
+
+    const definition = migrateWorkflowDefinition(workflow.definition);
+    const catalog = await getWorkflowEditorCatalogs();
+    const validationIssues = getWorkflowBlockingIssues(definition, catalog, 'run');
+    if (validationIssues.length > 0) {
+      return { success: false, error: validationIssues[0]?.message ?? 'Workflow cannot run yet.' };
+    }
+
+    const planner = planWorkflowExecution(definition);
+    if (planner.hasCycle) {
+      return { success: false, error: 'Workflow graph contains a cycle. Remove the loop before running.' };
+    }
+
+    const summary = await executeWorkflowRun({
+      workflowId: parsed.data.workflowId,
+      session,
+      mode: 'DRY',
+      isTestRun: false,
+      triggerType: 'manual',
     });
 
     revalidatePath('/workflows');

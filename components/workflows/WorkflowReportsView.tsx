@@ -102,15 +102,6 @@ export function WorkflowReportsView({ reports, workflows }: WorkflowReportsViewP
                             </select>
                         </label>
 
-                        <label className="grid gap-2 text-sm font-medium text-foreground">
-                            Demo
-                            <select name="isDemo" defaultValue={filters.isDemo} className="h-11 rounded-xl border border-input bg-background px-3 text-sm">
-                                <option value="all">All</option>
-                                <option value="true">True</option>
-                                <option value="false">False</option>
-                            </select>
-                        </label>
-
                         <div className="grid gap-4 sm:grid-cols-2">
                             <label className="grid gap-2 text-sm font-medium text-foreground">
                                 Date From
@@ -198,7 +189,6 @@ export function WorkflowReportsView({ reports, workflows }: WorkflowReportsViewP
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="text-base font-semibold text-foreground">{run.workflowName}</h3>
                                 <Badge variant="outline">{run.isTestRun ? "Test Run" : "Non-test"}</Badge>
-                                {run.isDemo ? <Badge variant="secondary">Demo</Badge> : null}
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Run {run.workflowRunId.slice(-8)} • {format(run.startedAt, "MMM d, yyyy h:mm a")}
@@ -273,7 +263,6 @@ export function WorkflowReportsView({ reports, workflows }: WorkflowReportsViewP
                                     <TableCell>
                                         <div className="flex flex-wrap gap-2">
                                             {row.isTestRun ? <Badge variant="outline">Test</Badge> : null}
-                                            {row.isDemo ? <Badge variant="secondary">Demo</Badge> : null}
                                             <Badge variant="outline">{row.providerMode}</Badge>
                                         </div>
                                     </TableCell>
