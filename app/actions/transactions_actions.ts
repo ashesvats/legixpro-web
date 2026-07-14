@@ -522,12 +522,12 @@ export async function listTransactions(input: unknown): Promise<TransactionListR
     transactionFilterId: savedFilter?.id ?? null,
     selectedFilter: savedFilter
       ? {
-          id: savedFilter.id,
-          name: savedFilter.name,
-          summary: savedFilter.transactionFilterSummary,
-          customerFilterName: savedFilter.customerFilterName,
-          customerFilterSummary: savedFilter.customerFilterSummary,
-        }
+        id: savedFilter.id,
+        name: savedFilter.name,
+        summary: savedFilter.transactionFilterSummary,
+        customerFilterName: savedFilter.customerFilterName,
+        customerFilterSummary: savedFilter.customerFilterSummary,
+      }
       : null,
     summary: {
       totalTransactions: totalCount,
