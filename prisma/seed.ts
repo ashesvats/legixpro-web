@@ -4,11 +4,6 @@ import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/password";
 import type { CustomerFilterDefinition } from "../components/customers/customer-filters";
 import type { TransactionFilterDefinition } from "../components/transactions/transaction-filters";
-import {
-  createDefaultStatementTemplateDefinition,
-  serializeTemplateDefinitionForPersistence,
-} from "../components/template/editor/statement-template-definition";
-import { sampleTemplate } from "../components/template/editor/samples";
 import { renderEmailTemplateSource } from "../lib/email-templates/render";
 import type { EmailTemplateTemplateVariableDefinition } from "../lib/email-templates/variables";
 import { renderSmsTemplateSource } from "../lib/sms-templates/render";
@@ -210,14 +205,6 @@ function toJsonValue(value?: Record<string, unknown>): Prisma.InputJsonValue | u
 
 async function wipeDatabase(): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    await tx.emailLog.deleteMany();
-    await tx.smsLog.deleteMany();
-    await tx.communicationRunEvent.deleteMany();
-    await tx.communicationRun.deleteMany();
-    await tx.generatedArtifact.deleteMany();
-    await tx.workflowRunStep.deleteMany();
-    await tx.workflowRun.deleteMany();
-    await tx.workflow.deleteMany();
     await tx.emailTemplate.deleteMany();
     await tx.smsTemplate.deleteMany();
     await tx.transaction.deleteMany();
@@ -228,7 +215,6 @@ async function wipeDatabase(): Promise<void> {
     await tx.label.deleteMany();
     await tx.fileNodeAccessAudit.deleteMany();
     await tx.fileNodeAccessRule.deleteMany();
-    await tx.template.deleteMany();
     await tx.fileNode.updateMany({
       data: {
         parentId: null,
@@ -511,74 +497,6 @@ async function seedDemoCommunicationTemplates(userIdByEmail: Record<string, stri
       body: smsBody,
       variableKeys: renderedSms.variableKeys,
       templateVariables: smsVariables,
-      createdByUserId: adminUserId,
-      updatedByUserId: adminUserId,
-    },
-  });
-}
-
-async function seedDemoStatementTemplate(input: {
-  customerFilterIdByName: Record<string, string>;
-  transactionFilterIdByName: Record<string, string>;
-  userIdByEmail: Record<string, string>;
-}): Promise<void> {
-  const adminSeed = seedData.users.find((user) => user.roles.includes("admin"));
-  const adminEmail = adminSeed
-    ? resolveSeedValue(adminSeed.email, adminSeed.emailEnv)
-    : undefined;
-  const adminUserId = adminEmail ? input.userIdByEmail[adminEmail] : undefined;
-  const customerFilterId = input.customerFilterIdByName["Demo Statement Recipients"];
-  const transactionFilterId = input.transactionFilterIdByName["Demo January 2026 Statement Transactions"];
-
-  if (!adminUserId) {
-    throw new Error("Missing admin user ID for demo statement template.");
-  }
-
-  if (!customerFilterId || !transactionFilterId) {
-    throw new Error("Missing demo filter IDs for demo statement template.");
-  }
-
-  const definition = createDefaultStatementTemplateDefinition({
-    dsl: sampleTemplate,
-    storageFolderTemplate: "Generated Statements/{{customer.uid}}/{{statement.period.from}}",
-    pdfPasswordTemplate: "{{customer.uid}}",
-  });
-  const publishedDefinition = {
-    ...definition,
-    audienceScope: {
-      customerFilterRef: customerFilterId,
-      transactionFilterRef: transactionFilterId,
-    },
-    dataContract: {
-      ...definition.dataContract,
-      statementPeriod: {
-        required: true,
-      },
-    },
-    runtime: {
-      ...definition.runtime,
-      requiredInputs: [
-        "statement.period.from",
-        "statement.period.to",
-        "statement.generatedAt",
-      ],
-    },
-  };
-  const persisted = serializeTemplateDefinitionForPersistence(publishedDefinition);
-  const now = new Date();
-
-  await prisma.template.create({
-    data: {
-      name: "Demo Current/Savings Account Statement",
-      labels: ["demo", "statement", "current-savings"],
-      definition: persisted.definition,
-      source: persisted.source,
-      dataSource: persisted.dataSource,
-      status: "PUBLISHED",
-      version: 1,
-      approvalRequestedAt: now,
-      approvedAt: now,
-      publishedAt: now,
       createdByUserId: adminUserId,
       updatedByUserId: adminUserId,
     },
@@ -884,12 +802,7 @@ async function main(): Promise<void> {
   const customerFilterIdByName = await seedCustomerFilters(labelIdByName, userIdByEmail);
   const customerUidToId = await seedCustomersFromCsv(labelIdByName, userIdByEmail);
   await seedTransactionsFromCsv(customerUidToId);
-  const transactionFilterIdByName = await seedDemoTransactionFilter(customerFilterIdByName, userIdByEmail);
-  await seedDemoStatementTemplate({
-    customerFilterIdByName,
-    transactionFilterIdByName,
-    userIdByEmail,
-  });
+  await seedDemoTransactionFilter(customerFilterIdByName, userIdByEmail);
   await seedDemoCommunicationTemplates(userIdByEmail);
   await seedFileCatalog(roleIdByName, userIdByEmail);
   await seedNotifications(userIdByEmail);

@@ -24,9 +24,9 @@ const PRIMARY_NAV_ITEMS: SidebarNavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: Settings01Icon },
     { href: '/customers', label: 'Customers', icon: UserGroupIcon },
     { href: '/users', label: 'Users', icon: UserMultiple02Icon },
-    { href: '/statement-template', label: 'Statement templates', icon: LegalDocument01Icon },
     { href: '/transactions', label: 'Transactions', icon: TransactionIcon },
     { href: '/files', label: 'Files', icon: FolderFileStorageIcon },
+    { href: '/report-studio', label: 'Report Studio', icon: LegalDocument01Icon },
 ];
 
 const CHANNEL_NAV_ITEMS: SidebarNavItem[] = [

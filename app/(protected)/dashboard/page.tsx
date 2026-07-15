@@ -55,12 +55,6 @@ const CORE_NAV_ITEMS: NavItem[] = [
         icon: UserGroupIcon,
     },
     {
-        href: '/statement-template',
-        label: 'Statement templates',
-        description: 'Build & preview bank statement templates',
-        icon: LegalDocument01Icon,
-    },
-    {
         href: '/transactions',
         label: 'Transactions',
         description: 'View and export transaction records',
@@ -71,6 +65,12 @@ const CORE_NAV_ITEMS: NavItem[] = [
         label: 'Files',
         description: 'Browse the private file catalog and manage access',
         icon: FolderFileStorageIcon,
+    },
+    {
+        href: '/report-studio',
+        label: 'Report Studio',
+        description: 'Author file-based reports and generate PDFs',
+        icon: LegalDocument01Icon,
     },
 ]
 
@@ -101,7 +101,7 @@ const COMMUNICATION_TEMPLATE_ITEMS: NavItem[] = [
 const QUICK_ACTION_SECTIONS: QuickActionSection[] = [
     {
         title: 'Operations Modules',
-        description: 'Open the main work areas for administration, customer operations, templates, transactions, and storage.',
+        description: 'Open the main work areas for administration, customer operations, transactions, storage, and reporting.',
         items: CORE_NAV_ITEMS,
     },
     {

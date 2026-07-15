@@ -10,13 +10,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
-  SidebarSeparator,
   SidebarRail,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuItem,
-  SidebarMenuButton,
 } from "@/components/ui/sidebar"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -26,14 +20,10 @@ import {
   Settings01Icon,
   UserMultiple02Icon,
   Database01Icon,
-  LayoutTable01Icon,
   File01Icon,
   TransactionIcon,
-  Share08Icon,
-  MoreHorizontalCircle01Icon,
   CodeFolderIcon,
 } from "@hugeicons/core-free-icons"
-import Link from "next/link"
 
 type AppSidebarUser = {
   name: string
@@ -88,30 +78,6 @@ const data = {
         },
       ],
     },
-    // {
-    //   title: "Statement Templates",
-    //   url: "/statement-template",
-    //   icon: (
-    //     <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />
-    //   ),
-    // },
-    // {
-    //   title: "Workflows",
-    //   url: "/workflows",
-    //   icon: (
-    //     <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />
-    //   ),
-    //   items: [
-    //     {
-    //       title: "Builder",
-    //       url: "/workflows",
-    //     },
-    //     {
-    //       title: "Reports",
-    //       url: "/workflows/reports",
-    //     },
-    //   ],
-    // },
     {
       title: "Files",
       url: "/files",
@@ -148,40 +114,6 @@ const data = {
       ],
     },
   ],
-  templates: [
-    {
-      name: "Monthly Statement",
-      url: "/statement-template",
-      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
-    },
-    {
-      name: "Current Account Report",
-      url: "/statement-template",
-      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
-    },
-    {
-      name: "Savings Account Report",
-      url: "/statement-template",
-      icon: <HugeiconsIcon icon={LayoutTable01Icon} strokeWidth={2} />,
-    },
-  ],
-  workflows: [
-    {
-      name: "Monthly Statement Delivery",
-      url: "/workflows",
-      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
-    },
-    {
-      name: "Email Statement Campaign",
-      url: "/workflows",
-      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
-    },
-    {
-      name: "SMS Statement Reminders",
-      url: "/workflows",
-      icon: <HugeiconsIcon icon={Share08Icon} strokeWidth={2} />,
-    },
-  ],
 }
 
 export function AppSidebar({
@@ -199,50 +131,6 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={data.navMain} />
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>Templates</SidebarGroupLabel>
-          <SidebarMenu>
-            {data.templates.map((item) => (
-              <SidebarMenuItem key={item.name}>
-                <SidebarMenuButton asChild tooltip={item.name}>
-                  <Link href={item.url}>
-                    <span>{item.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild className="text-sidebar-foreground/70">
-                <Link href={"/statement-template"}>
-                  <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
-                  <span>More</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>Workflows</SidebarGroupLabel>
-          <SidebarMenu>
-            {data.workflows.map((item) => (
-              <SidebarMenuItem key={item.name}>
-                <SidebarMenuButton asChild tooltip={item.name}>
-                  <Link href={item.url}>
-                    <span>{item.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild className="text-sidebar-foreground/70">
-                <Link href="/workflows">
-                  <HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} />
-                  <span>More</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3 pt-2">
         <NavUser user={user} />

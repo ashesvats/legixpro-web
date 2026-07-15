@@ -7,9 +7,6 @@ export type AccessPolicy = {
 export const ACCESS_POLICIES = {
   pages: {
     dashboard: {},
-    template: {
-      anyPermissions: ['templates:view', 'templates:manage'],
-    },
     transactions: {
       anyPermissions: ['transactions:view', 'transactions:create'],
     },
@@ -27,9 +24,6 @@ export const ACCESS_POLICIES = {
     },
     customers: {
       anyPermissions: ['customers:view', 'customers:manage'],
-    },
-    workflows: {
-      anyPermissions: ['workflows:view', 'workflows:manage'],
     },
   },
   actions: {
@@ -57,12 +51,6 @@ export const ACCESS_POLICIES = {
     transactionsWrite: {
       anyPermissions: ['transactions:create'],
     },
-    templatesRead: {
-      anyPermissions: ['templates:view', 'templates:manage'],
-    },
-    templatesWrite: {
-      anyPermissions: ['templates:manage'],
-    },
     emailTemplatesRead: {
       anyPermissions: ['templates:view', 'templates:manage'],
     },
@@ -89,12 +77,6 @@ export const ACCESS_POLICIES = {
     },
     filesPermissions: {
       anyPermissions: ['files:permissions', 'files:manage'],
-    },
-    workflowsRead: {
-      anyPermissions: ['workflows:view', 'workflows:manage'],
-    },
-    workflowsWrite: {
-      anyPermissions: ['workflows:manage'],
     },
   },
 } as const satisfies {

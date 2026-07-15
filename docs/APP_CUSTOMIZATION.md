@@ -14,13 +14,9 @@ LedgixPro intentionally keeps these concerns out of the templating runtime. Inst
 
 ## Field Catalogue (`config/template-fields.ts`)
 
-`config/template-fields.ts` is the single source of truth for the Customer and Transaction variables available to:
+`config/template-fields.ts` is the declared catalogue of Customer and Transaction variables a report may bind to. Each field declares `key`, `label`, `type`, `description`, and a `sample` value. Updating this file is the supported way to add, rename, or remove a Customer or Transaction column.
 
-- the statement template editor variable picker
-- the DSL validator (path resolution + diagnostics)
-- the preview sample data (`buildSampleStatementData`)
-
-Each field declares `key`, `label`, `type`, `description`, and a `sample` value. Updating this file is the supported way to add, rename, or remove a Customer or Transaction column.
+**Status:** the statement-template editor that consumed this catalogue has been removed, so the file currently has no runtime consumer. It is retained deliberately as the input to Report Studio's data-integration design (`docs/TODO.md` RS-2), which will bind reports to real customer/transaction data. Keep it in sync with the Prisma schema in the meantime.
 
 When the Prisma `Customer` or `Transaction` models change, update this file in the same pull request. The objects below must stay in sync with the schema:
 
@@ -31,11 +27,11 @@ Do not branch this file per bank. If a bank needs a derived field, expose it in 
 
 ## CSV Ingestion Ownership
 
-The platform does not ship a configurable CSV-to-template binder. Each bank-specific CSV layout is the responsibility of the FDE:
+The platform does not ship a configurable CSV-to-report binder. Each bank-specific CSV layout is the responsibility of the FDE:
 
 - write the importer (script, action, or job) that ingests the bank CSV into `Customer` and `Transaction` rows
 - handle date formats, encoding, code page, and column variants in that importer
-- keep the importer next to the bank deployment artifacts, not inside the shared template editor
+- keep the importer next to the bank deployment artifacts, not inside shared platform code
 
 The reference importer scripts in `scripts/` are starting points; copy and adapt them per bank.
 
@@ -47,18 +43,15 @@ When onboarding a new bank deployment:
 2. Sync the Prisma schema (`prisma/schema.prisma`) and a migration when fields change.
 3. Implement the bank-specific CSV importer that populates `Customer` and `Transaction`.
 4. Ship sample CSVs and a regenerated `scripts/generate-customers-import-csv.ts` if the layout changes.
-5. Update statement templates through the template editor; reference variables only by their `customer.*` / `transactions.0.*` paths.
-   Inside `Table source="transactions"` and `Each source="transactions"`, use row-local transaction fields such as `description` and `referenceNumber`.
+5. Author the bank's reports in Report Studio (`/report-studio`) as report folders under `public/reports/<report-id>/`.
 
 ## What Stays Inside the Application
 
-- DSL parsing, validation, rendering (`components/template/editor/*`)
-- Sample data generation (`buildSampleStatementData`)
-- Statement template lifecycle (`app/actions/template_actions.ts`)
+- Report rendering and PDF generation (`lib/report-studio/*`)
+- Report Studio editor (`components/report-studio/*`)
 - RBAC, auth, storage, files, communication channels
 
 ## Related Documentation
 
-- `docs/TEMPLATE.md` — statement template authoring
-- `docs/TEMPLATE_EDITOR.md` — editor internals
+- `docs/REPORT_STUDIO_PLAN.md` — report authoring, rendering, and PDF generation
 - `docs/CUSTOMER.md` and `docs/TRANSACTIONS.md` — domain models
