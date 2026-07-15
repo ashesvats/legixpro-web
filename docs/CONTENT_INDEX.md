@@ -21,6 +21,7 @@
 | `docs/PHASE_2_IMPLEMENTATION_PLAN.md` | Phase 2 implementation handoff for transaction CSV import, account-type scope, scheduler choices, tests, and live-provider boundaries |
 | `docs/TEMPLATE_EDITOR_ADVANCE.md` | Advanced DSL or editor-extension work such as new tags, formatters, parser changes |
 | `docs/COMPONENT_ATTRIBUTES_EDITOR.md` | Detailed plan and implementation guide for component selection and the visual attributes editor UI |
+| `docs/REPORT_STUDIO_PLAN.md` | Frozen architecture plan for **Report Studio**: files-based, folder-per-report storage, Nunjucks templating, Paged.js PDF/page numbers, `data.json` design-time data, the core editor with file-type-aware properties panel, and the Sonnet 5 subagent implementation plan |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |
 | `docs/TODO-auth-rbac-followups.md` | Existing auth/RBAC follow-up list |
 | `docs/USER_MANAGMENT.md` | User management domain, lifecycle, roles, audit logging, notifications |

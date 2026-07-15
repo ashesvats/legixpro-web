@@ -1,0 +1,16 @@
+{
+  "id": "customer-statement",
+  "name": "Customer Statement",
+  "main": "main.njk",
+  "styles": "styles/main.css",
+  "data": "data.json",
+  "pagination": {
+    "enabled": true,
+    "format": "A4",
+    "orientation": "portrait",
+    "margins": "20mm",
+    "footer": "Page {page} of {pages}"
+  },
+  "createdAt": "2026-07-14T00:00:00.000Z",
+  "updatedAt": "2026-07-14T00:00:00.000Z"
+}

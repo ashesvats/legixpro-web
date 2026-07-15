@@ -31,6 +31,7 @@ import {
   TransactionIcon,
   Share08Icon,
   MoreHorizontalCircle01Icon,
+  CodeFolderIcon,
 } from "@hugeicons/core-free-icons"
 import Link from "next/link"
 
@@ -116,6 +117,13 @@ const data = {
       url: "/files",
       icon: (
         <HugeiconsIcon icon={File01Icon} strokeWidth={2} />
+      ),
+    },
+    {
+      title: "Report Studio",
+      url: "/report-studio",
+      icon: (
+        <HugeiconsIcon icon={CodeFolderIcon} strokeWidth={2} />
       ),
     },
     {
