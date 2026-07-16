@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { requireAuth } from "@/lib/auth"
+import { requireAccessPolicy } from "@/lib/auth"
+import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -19,7 +20,7 @@ type ReportStudioEditorPageProps = {
 }
 
 export default async function ReportStudioEditorPage({ params }: ReportStudioEditorPageProps) {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.pages.reportStudio)
   const { reportId } = await params
 
   let tree: GetTreeResponse | null = null

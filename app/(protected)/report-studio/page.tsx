@@ -1,4 +1,5 @@
-import { requireAuth } from "@/lib/auth"
+import { requireAccessPolicy } from "@/lib/auth"
+import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -7,7 +8,7 @@ import { listReports } from "@/app/(protected)/report-studio/actions"
 import type { ReportSummary } from "@/lib/report-studio/contract"
 
 export default async function ReportStudioPage() {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.pages.reportStudio)
 
   let reports: ReportSummary[] = []
   let loadError: string | undefined

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import type { AuthSession } from "@/lib/auth.types";
 import type { AccessPolicy } from "@/lib/rbac/policies";
+import { sessionSatisfiesPolicy } from "@/lib/rbac/check";
 
 export const SESSION_COOKIE_NAME = "sessionId";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8;
@@ -196,29 +197,8 @@ export async function requireAllPermissions(permissions: string[]): Promise<Auth
 export async function requireAccessPolicy(policy: AccessPolicy): Promise<AuthSession> {
   const session = await requireAuth({ touchSession: true });
 
-  if (policy.anyRoles && policy.anyRoles.length > 0) {
-    const hasAnyAllowedRole = policy.anyRoles.some((role) => session.roles.includes(role));
-    if (!hasAnyAllowedRole) {
-      throw new ForbiddenError();
-    }
-  }
-
-  if (policy.anyPermissions && policy.anyPermissions.length > 0) {
-    const hasAnyAllowedPermission = policy.anyPermissions.some((permission) =>
-      session.permissions.includes(permission),
-    );
-    if (!hasAnyAllowedPermission) {
-      throw new ForbiddenError();
-    }
-  }
-
-  if (policy.allPermissions && policy.allPermissions.length > 0) {
-    const hasAllRequiredPermissions = policy.allPermissions.every((permission) =>
-      session.permissions.includes(permission),
-    );
-    if (!hasAllRequiredPermissions) {
-      throw new ForbiddenError();
-    }
+  if (!sessionSatisfiesPolicy(session, policy)) {
+    throw new ForbiddenError();
   }
 
   return session;

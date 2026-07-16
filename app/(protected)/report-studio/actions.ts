@@ -3,9 +3,10 @@
 /**
  * Report Studio — server actions (API surface).
  *
- * WP1 implementation: every action goes through `requireAuth` (see
- * lib/auth.ts), validates its input with the frozen contract Zod schemas,
- * and delegates to the WP1 service layer:
+ * WP1 implementation: every action authorizes through `requireAccessPolicy`
+ * (see lib/auth.ts) — readers against `reportStudioRead`, mutators against
+ * `reportStudioWrite` — then validates its input with the frozen contract Zod
+ * schemas and delegates to the WP1 service layer:
  *   - lib/report-studio/paths.ts    — path-safety guard
  *   - lib/report-studio/fs-service.ts — tree / read / write / create / rename / delete
  *   - lib/report-studio/manifest.ts   — report.json read/write
@@ -16,7 +17,8 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireAuth } from "@/lib/auth"
+import { requireAccessPolicy } from "@/lib/auth"
+import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import {
   CreateNodeRequestSchema,
   DeleteNodeRequestSchema,
@@ -62,7 +64,7 @@ function toMutationError(error: unknown, fallbackMessage: string): string {
 /* ----- Library ----- */
 
 export async function listReports(): Promise<ReportSummary[]> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioRead)
   return listReportSummaries()
 }
 
@@ -70,7 +72,7 @@ export async function createReport(input: {
   name: string
   id?: string
 }): Promise<MutationResult & { id?: string }> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = createReportInputSchema.safeParse(input)
   if (!parsed.success) {
@@ -87,7 +89,7 @@ export async function createReport(input: {
 }
 
 export async function deleteReport(reportId: string): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = ReportIdSchema.safeParse(reportId)
   if (!parsed.success) {
@@ -106,7 +108,7 @@ export async function deleteReport(reportId: string): Promise<MutationResult> {
 /* ----- Tree + files ----- */
 
 export async function getReportTree(reportId: string): Promise<GetTreeResponse> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioRead)
 
   const parsed = ReportIdSchema.safeParse(reportId)
   if (!parsed.success) {
@@ -122,7 +124,7 @@ export async function getReportTree(reportId: string): Promise<GetTreeResponse> 
 }
 
 export async function readReportFile(req: ReadFileRequest): Promise<ReadFileResponse> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioRead)
 
   const parsed = ReadFileRequestSchema.safeParse(req)
   if (!parsed.success) {
@@ -133,7 +135,7 @@ export async function readReportFile(req: ReadFileRequest): Promise<ReadFileResp
 }
 
 export async function writeReportFile(req: WriteFileRequest): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = WriteFileRequestSchema.safeParse(req)
   if (!parsed.success) {
@@ -150,7 +152,7 @@ export async function writeReportFile(req: WriteFileRequest): Promise<MutationRe
 }
 
 export async function createReportNode(req: CreateNodeRequest): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = CreateNodeRequestSchema.safeParse(req)
   if (!parsed.success) {
@@ -167,7 +169,7 @@ export async function createReportNode(req: CreateNodeRequest): Promise<Mutation
 }
 
 export async function renameReportNode(req: RenameNodeRequest): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = RenameNodeRequestSchema.safeParse(req)
   if (!parsed.success) {
@@ -184,7 +186,7 @@ export async function renameReportNode(req: RenameNodeRequest): Promise<Mutation
 }
 
 export async function deleteReportNode(req: DeleteNodeRequest): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const parsed = DeleteNodeRequestSchema.safeParse(req)
   if (!parsed.success) {
@@ -203,7 +205,7 @@ export async function deleteReportNode(req: DeleteNodeRequest): Promise<Mutation
 /* ----- Manifest ----- */
 
 export async function getReportManifest(reportId: string): Promise<ReportManifest | null> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioRead)
 
   const parsed = ReportIdSchema.safeParse(reportId)
   if (!parsed.success) {
@@ -217,7 +219,7 @@ export async function saveReportManifest(
   reportId: string,
   manifest: ReportManifest
 ): Promise<MutationResult> {
-  await requireAuth()
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
 
   const idParsed = ReportIdSchema.safeParse(reportId)
   if (!idParsed.success) {

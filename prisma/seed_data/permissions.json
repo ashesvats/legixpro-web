@@ -60,6 +60,14 @@
         "description": "Manage banking operations and controls."
     },
     {
+        "name": "reports:view",
+        "description": "Open Report Studio and read report files, data, and previews."
+    },
+    {
+        "name": "reports:manage",
+        "description": "Author reports: create, edit, rename, and delete report files and folders."
+    },
+    {
         "name": "reports:export",
         "description": "Export reports and generated outputs."
     },

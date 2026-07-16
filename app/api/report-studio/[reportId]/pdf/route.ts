@@ -13,7 +13,8 @@
  */
 
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/lib/auth"
+import { authorizeApiRequest } from "@/lib/rbac/api-guard"
+import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import { GeneratePdfError } from "@/lib/report-studio/contract"
 import { generateReportPdf } from "@/lib/report-studio/pdf/generate"
 
@@ -23,7 +24,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ reportId: string }> }
 ): Promise<NextResponse> {
-  await requireAuth()
+  const auth = await authorizeApiRequest(ACCESS_POLICIES.actions.reportStudioExport)
+  if (!auth.ok) {
+    return NextResponse.json<GeneratePdfError>({ error: auth.error }, { status: auth.status })
+  }
 
   const { reportId } = await context.params
 

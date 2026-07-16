@@ -12,26 +12,31 @@
  */
 
 import { NextResponse } from "next/server"
-import { requireAuth } from "@/lib/auth"
+import { authorizeApiRequest } from "@/lib/rbac/api-guard"
+import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import { RenderPreviewResponse } from "@/lib/report-studio/contract"
 import { renderReport } from "@/lib/report-studio/render/render"
 
 export const runtime = "nodejs"
 
-async function handlePreview(reportId: string, data: unknown): Promise<NextResponse<RenderPreviewResponse>> {
-  await requireAuth()
+function previewError(error: string, status: number): NextResponse<RenderPreviewResponse> {
+  return NextResponse.json({ html: "", warnings: [], error }, { status })
+}
 
+/** Resolve the caller's read access before any body parsing or rendering. */
+async function authorizePreview(): Promise<NextResponse<RenderPreviewResponse> | null> {
+  const auth = await authorizeApiRequest(ACCESS_POLICIES.actions.reportStudioRead)
+  return auth.ok ? null : previewError(auth.error, auth.status)
+}
+
+async function handlePreview(reportId: string, data: unknown): Promise<NextResponse<RenderPreviewResponse>> {
   try {
     const { html, warnings } = await renderReport(reportId, data)
     return NextResponse.json({ html, warnings })
   } catch (error) {
-    return NextResponse.json(
-      {
-        html: "",
-        warnings: [],
-        error: error instanceof Error ? error.message : "Failed to render report preview.",
-      },
-      { status: 400 }
+    return previewError(
+      error instanceof Error ? error.message : "Failed to render report preview.",
+      400
     )
   }
 }
@@ -40,6 +45,11 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ reportId: string }> }
 ): Promise<NextResponse<RenderPreviewResponse>> {
+  const denied = await authorizePreview()
+  if (denied) {
+    return denied
+  }
+
   const { reportId } = await context.params
   return handlePreview(reportId, undefined)
 }
@@ -48,6 +58,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ reportId: string }> }
 ): Promise<NextResponse<RenderPreviewResponse>> {
+  const denied = await authorizePreview()
+  if (denied) {
+    return denied
+  }
+
   const { reportId } = await context.params
 
   let data: unknown
@@ -58,7 +73,7 @@ export async function POST(
       data = body?.data
     }
   } catch {
-    return NextResponse.json({ html: "", warnings: [], error: "Invalid JSON request body." }, { status: 400 })
+    return previewError("Invalid JSON request body.", 400)
   }
 
   return handlePreview(reportId, data)

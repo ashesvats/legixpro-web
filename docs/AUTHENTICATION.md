@@ -38,6 +38,8 @@ Examples:
 - customers:import
 - transactions:create
 - users:manage
+- reports:view
+- reports:manage
 - reports:export
 - templates:manage
 - banking:transactions:approve
@@ -101,6 +103,25 @@ File: lib/auth.ts
   - Returns session or redirects to /login
 - requirePermission(permission)
   - Returns session or throws ForbiddenError
+- requireAccessPolicy(policy)
+  - Returns session, redirects to /login when unauthenticated, or throws ForbiddenError
+  - Use in pages and server actions
+
+File: lib/rbac/check.ts
+
+- sessionSatisfiesPolicy(session, policy)
+  - Pure predicate: evaluates a policy against a session without redirecting or throwing
+  - Shared by requireAccessPolicy and the API guard so the rules live in one place
+
+File: lib/rbac/api-guard.ts
+
+- authorizeApiRequest(policy)
+  - For API route handlers under `app/api/**`, which are NOT covered by the
+    `(protected)` layout and must answer `fetch()` with a status, not a redirect
+  - Returns `{ ok: true, session }` or `{ ok: false, status: 401 | 403, error }`
+  - Do not use requireAuth/requireAccessPolicy in route handlers: they redirect
+    to an HTML login page or throw an unhandled 500, and the caller then tries to
+    parse that as JSON
 
 File: lib/password.ts
 
@@ -187,6 +208,31 @@ Seeded role coverage:
 - `banking-operations` can view, import, and update customer records.
 - `template-manager`, `banking-maker`, and `banking-checker` can view customer records.
 
+## Report Studio Permissions
+
+Report Studio is gated at three levels. Note that its pages live under
+`(protected)` but its API routes do not — layouts do not guard route handlers or
+server actions, so each one authorizes explicitly.
+
+- Page access (`/report-studio`, `/report-studio/[reportId]`): `reports:view` or `reports:manage`
+- Read actions (list, tree, read file, manifest) and the preview route: `reports:view` or `reports:manage`
+- Write actions (create/rename/delete/write files, save manifest, create/delete report): `reports:manage` only
+- PDF route: `reports:export` or `reports:manage`
+
+Write is gated on `reports:manage` alone and never on `reports:view`, because
+report files are executable-adjacent — Nunjucks templates today, and a
+server-executed `data.js` under the RS-2 design (see `docs/TODO.md`).
+
+Seeded role coverage:
+
+- `admin` and `template-manager` can view, author, and export reports.
+- `banking-operations` holds `reports:export` only — it can export generated output but cannot open or author reports.
+- `user-admin`, `banking-maker`, and `banking-checker` have no report access.
+
+The `reports:view` / `reports:manage` permissions are added to existing databases
+by migration `20260716140000_add_report_studio_permissions`, not only by seeding —
+seeding wipes the database and is not an option for a live deployment.
+
 ## Change Checklist
 
 Before merging auth changes:
@@ -194,7 +240,13 @@ Before merging auth changes:
 1. Run Prisma migration and verify schema sync.
 2. Regenerate Prisma client.
 3. Run seed if roles or permissions changed.
-4. Verify login success and failure paths.
-5. Verify protected action permission deny and allow behavior.
-6. Verify logout revokes session and clears cookie.
+4. When adding a permission, also ship a data migration that inserts it and
+   grants it to the right roles. `prisma/seed_data/*.json` only takes effect on a
+   seed, and seeding wipes the database — an existing deployment upgraded without
+   the migration will 403 every user out of the new surface. See
+   `20260716140000_add_report_studio_permissions` for the pattern.
+5. Verify login success and failure paths.
+6. Verify protected action permission deny and allow behavior — check both an
+   allowed role and a denied one, not just the allowed path.
+7. Verify logout revokes session and clears cookie.
 7. Verify middleware redirects unauthenticated protected routes.

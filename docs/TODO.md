@@ -1,13 +1,25 @@
 # TODO
 
-## 1. Report Studio — missing authorization
+## 1. Report Studio — read-only users still see write controls
 
-**Finding:** Report Studio ships with no RBAC and no explicit auth guard. Its pages sit under the `(protected)` layout, which calls `requireAuth`, but that layout does **not** cover:
+**Status:** Follow-up to the RBAC work (done). Report Studio is now gated on
+`reports:view` / `reports:manage` / `reports:export`; server-side enforcement is
+complete and verified. This item is the remaining **UI** gap only.
 
-- the API routes in `app/api/report-studio/[reportId]/{preview,pdf}` — these live outside `(protected)` and perform no session or policy check, so report HTML/PDF can be generated unauthenticated;
-- the server actions in `app/(protected)/report-studio/actions.ts` — Next.js server actions are not guarded by a parent layout, so the filesystem CRUD surface (create/rename/delete/write report files) is reachable without a policy check.
+**Finding:** The editor renders Save, Generate PDF, and the file-tree create /
+rename / delete controls unconditionally. A user holding only `reports:view` sees
+every write control, and only discovers the denial when the action fails. The
+mutation itself is correctly refused server-side, so this is a UX defect, not a
+security hole.
 
-**What we need to do:** Add a `reportStudio` page policy plus `reportStudioRead`/`reportStudioWrite` action policies to `lib/rbac/policies.ts`, and call `requireAccessPolicy` at the top of every Report Studio route handler and server action. Note that the file-write surface is effectively arbitrary server-side file authoring, so the write policy should be held to the same bar as `files:manage`.
+**What we need to do:** Thread the caller's effective permissions from the page
+into `ReportEditorClient` (e.g. a `canWrite` / `canExport` prop derived from the
+session) and hide or disable the write and export affordances when absent.
+
+**Related, app-wide:** there is no `error.tsx` boundary anywhere in `app/`, so a
+`ForbiddenError` from any gated page renders Next's default 500 rather than a
+"you don't have access" page. Report Studio matches the existing convention here
+(`/files` behaves identically) — worth fixing once, globally, not per module.
 
 ---
 

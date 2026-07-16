@@ -25,6 +25,9 @@ export const ACCESS_POLICIES = {
     customers: {
       anyPermissions: ['customers:view', 'customers:manage'],
     },
+    reportStudio: {
+      anyPermissions: ['reports:view', 'reports:manage'],
+    },
   },
   actions: {
     usersRead: {
@@ -77,6 +80,17 @@ export const ACCESS_POLICIES = {
     },
     filesPermissions: {
       anyPermissions: ['files:permissions', 'files:manage'],
+    },
+    reportStudioRead: {
+      anyPermissions: ['reports:view', 'reports:manage'],
+    },
+    // Report files are executable-adjacent (Nunjucks today, server-run data.js
+    // under RS-2), so authoring is gated on manage alone — never on view.
+    reportStudioWrite: {
+      anyPermissions: ['reports:manage'],
+    },
+    reportStudioExport: {
+      anyPermissions: ['reports:export', 'reports:manage'],
     },
   },
 } as const satisfies {
