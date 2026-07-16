@@ -11,7 +11,7 @@
 | `docs/COMMUNICATION_TEMPLATE.md` | Cross-channel communication template modules for Email, WhatsApp, and SMS with shared customer mapping |
 | `docs/DESIGN.md` | Product or UI design guidance once populated; currently a placeholder |
 | `docs/FILES_STORAGE.md` | File storage architecture, file ACL, file services, upload/download behavior |
-| `docs/REPORT_STUDIO_PLAN.md` | Frozen architecture plan for **Report Studio**: files-based, folder-per-report storage, Nunjucks templating, Paged.js PDF/page numbers, `data.json` design-time data, the core editor with file-type-aware properties panel, and the Sonnet 5 subagent implementation plan |
+| `docs/REPORT_STUDIO_PLAN.md` | Report Studio architecture: files-based authoring, Nunjucks/Paged.js rendering, durable `runReport()` lifecycle, `public/PDF` output safety, ReportRun audit records, hooks, failure compensation, APIs, and editor behavior |
 | `docs/TODO.md` | Shared categorized backlog for future iterations |
 | `docs/TODO-auth-rbac-followups.md` | Existing auth/RBAC follow-up list |
 | `docs/USER_MANAGMENT.md` | User management domain, lifecycle, roles, audit logging, notifications |

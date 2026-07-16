@@ -10,6 +10,8 @@ import { mkdir, readdir, rm } from "node:fs/promises"
 import {
   DEFAULT_DATA_FILE,
   DEFAULT_MAIN_FILE,
+  DEFAULT_FILE_NAME_TEMPLATE,
+  DEFAULT_OUTPUT_DIRECTORY,
   DEFAULT_STYLES_FILE,
   ReportIdSchema,
   type ReportManifest,
@@ -106,6 +108,11 @@ export async function createReportScaffold(input: {
       orientation: "portrait",
       margins: "20mm",
       footer: "Page {page} of {pages}",
+    },
+    output: {
+      directory: DEFAULT_OUTPUT_DIRECTORY,
+      fileNameTemplate: DEFAULT_FILE_NAME_TEMPLATE,
+      collision: "suffix",
     },
   }
   await writeManifest(id, manifest)

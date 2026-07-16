@@ -1,8 +1,8 @@
 # Report Studio — Architecture Plan (Frozen)
 
-Status: **Phase 1 implemented** — WP1/WP2/WP3 built and integrated (author →
-preview → PDF loop verified end-to-end). Deferred items (§5 generation-time data
-mapping, richer preview) remain open.
+Status: **Phase 2 runtime implemented** — authoring, preview, durable PDF runs,
+artifact storage, lifecycle audit, and authenticated download are integrated.
+Deferred items (§5 generation-time data mapping, richer preview) remain open.
 Scope: **Report Studio** — a new, files-based report authoring + PDF generation
 system with its own editor. This is a clean-slate module and intentionally does
 **not** reuse the current report/template editor, which is left in place untouched.
@@ -11,7 +11,9 @@ Key code: contract `lib/report-studio/contract.ts`; storage/actions
 `lib/report-studio/{paths,fs-service,manifest,library}.ts` +
 `app/(protected)/report-studio/actions.ts`; render/PDF
 `lib/report-studio/render/*` + `lib/report-studio/pdf/*` +
-`app/api/report-studio/[reportId]/{preview,pdf}/route.ts`; editor UI
+`app/api/report-studio/[reportId]/{preview,pdf,runs}/route.ts` plus
+`app/api/report-runs/[runId]/pdf/route.ts`; run orchestration
+`lib/report-studio/run/*`; editor UI
 `app/(protected)/report-studio/*` + `components/report-studio/*`; seed report
 `public/reports/customer-statement/`.
 
@@ -235,6 +237,100 @@ and its per-type property schema is one of the open items in §11.
 | Editor | Core now (tree, tabs, highlighting, dirty status, image preview, file-type Properties panel); component gallery / insert UI later |
 | Multi-tenancy | Out of scope now; folder layout leaves room for it |
 | Concurrency | Out of scope; single editor at a time |
+
+---
+
+## 10.1 Durable report execution
+
+`runReport()` in `lib/report-studio/run/run-report.ts` is the central runtime
+boundary. `generateReportPdf()` remains the low-level renderer and returns PDF
+bytes. The runner owns lifecycle audit, data resolution, artifact persistence,
+metadata, hooks, and compensation:
+
+```
+create RUNNING audit row
+  → load manifest
+  → use supplied resolved data or load data.json
+  → generate PDF bytes once
+  → parse PDF page count
+  → write a same-directory temporary file
+  → atomically publish a non-overwriting artifact
+  → finalize the audit row as SUCCEEDED
+```
+
+Caller input/provenance (`requestInput`) and resolved template data (`data`) are
+separate inputs. This allows a later provider to accept IDs/filter parameters,
+resolve them to a render snapshot, and call the same runner without changing
+rendering, storage, or auditing.
+
+### Manifest output contract
+
+Reports may add this backward-compatible block; missing blocks receive the same
+secure defaults:
+
+```json
+{
+  "output": {
+    "directory": "reports",
+    "fileNameTemplate": "{reportId}-{timestamp}-{runId}.pdf",
+    "collision": "suffix"
+  }
+}
+```
+
+- The application-owned physical root is exactly `public/PDF` for this phase.
+- `directory` is POSIX and relative to that root. Absolute paths, drive paths,
+  backslashes, unsafe segments, and traversal are rejected. Every persisted
+  path is re-resolved with a containment check before download or deletion.
+- Supported filename tokens are `{reportId}`, `{runId}`, `{date}`, `{time}`, and
+  `{timestamp}`. Date/time tokens use the server's local timezone. This is a
+  fixed token language, not Nunjucks or JavaScript.
+- `.pdf` is enforced. Unsafe filename punctuation is normalized; path
+  separators, traversal, reserved names, empty names, and excessive lengths are
+  rejected.
+- Collision handling is always `suffix`: `name.pdf`, `name-1.pdf`, and so on.
+  Existing output is never overwritten, including concurrent publication.
+
+`public/PDF` is ignored by Git. Because the chosen physical root is under
+`public`, Next.js can technically serve a known artifact URL. The application
+does not expose the server absolute path to clients and uses the authenticated
+download route as its supported interface. `/PDF/*` also has the existing
+session-cookie middleware gate; the download API performs the stronger
+`reports:export` / `reports:manage` authorization check. Moving the root outside
+`public` later will make the API the only possible byte path.
+
+### Result and audit contract
+
+The internal discriminated result is always `SUCCEEDED` or `FAILED` and includes
+run/report IDs, timestamps, duration, warnings, and a structured error stage.
+Success includes absolute server path, output-root-relative storage path,
+directory, filename, generated/static path, authenticated download path, MIME
+type, byte size, SHA-256 checksum, and PDF-parser-derived page count. API DTOs
+remove `absolutePath`.
+
+`ReportRun` records `RUNNING`, `SUCCEEDED`, or `FAILED`, actor, original request
+input, resolved data snapshot, manifest snapshot/hash, queryable artifact
+metadata, warnings/errors, and timing. It stores only the path relative to
+`public/PDF`, never an absolute server path.
+
+Lifecycle extensions implement `onRunStarted`, `onRunSucceeded`, and
+`onRunFailed` and declare whether they are critical. The database recorder is
+always installed and critical, so render/storage failures are also audited. If
+the PDF has been published but final database persistence fails, the run is
+`FAILED`, the artifact is removed as compensation, and cleanup failure is added
+as a warning without hiding the original persistence error. A filesystem and
+SQLite transaction are intentionally not presented as one transaction.
+
+### Runtime API
+
+- `POST /api/report-studio/[reportId]/runs` accepts optional `data` and
+  `requestInput`, executes once, and returns the browser-safe run result.
+- `GET /api/report-runs/[runId]/pdf` verifies export/manage access, re-resolves
+  the persisted path under `public/PDF`, and streams the successful artifact.
+- The legacy `POST /api/report-studio/[reportId]/pdf` remains compatible but now
+  delegates to `runReport()` and streams its persisted result.
+- The Report Studio PDF viewer uses the run endpoint followed by the download
+  route, so it does not generate the same PDF twice.
 
 ---
 

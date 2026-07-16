@@ -16,7 +16,8 @@ import { NextResponse } from "next/server"
 import { authorizeApiRequest } from "@/lib/rbac/api-guard"
 import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import { GeneratePdfError } from "@/lib/report-studio/contract"
-import { generateReportPdf } from "@/lib/report-studio/pdf/generate"
+import { readFile } from "node:fs/promises"
+import { runReport } from "@/lib/report-studio/run/run-report"
 
 export const runtime = "nodejs"
 
@@ -43,12 +44,20 @@ export async function POST(
   }
 
   try {
-    const { pdf } = await generateReportPdf(reportId, data)
+    const result = await runReport({
+      reportId,
+      data,
+      actorUserId: auth.session.user.id,
+    })
+    if (result.status === "FAILED") {
+      return NextResponse.json<GeneratePdfError>({ error: result.error.message }, { status: 500 })
+    }
+    const pdf = await readFile(result.artifact.absolutePath)
     return new NextResponse(new Uint8Array(pdf), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="${reportId}.pdf"`,
+        "Content-Disposition": `inline; filename="${result.artifact.fileName}"`,
         "Content-Length": String(pdf.byteLength),
       },
     })

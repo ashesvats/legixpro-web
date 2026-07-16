@@ -6,7 +6,7 @@ import { useEffect, useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { AlertCircleIcon, RefreshIcon } from "@hugeicons/core-free-icons"
 import { Button } from "@/components/ui/button"
-import type { RenderPreviewResponse } from "@/lib/report-studio/contract"
+import type { PublicRunReportResult, RenderPreviewResponse } from "@/lib/report-studio/contract"
 
 export interface PreviewViewerProps {
   reportId: string
@@ -82,23 +82,22 @@ export function PdfViewer({ reportId, refreshVersion }: PreviewViewerProps) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    let currentUrl: string | null = null
     let cancelled = false
     async function run() {
       setLoading(true)
       setError(null)
       try {
-        const res = await fetch(`/api/report-studio/${reportId}/pdf`, {
+        const res = await fetch(`/api/report-studio/${reportId}/runs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reportId }),
         })
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string }
-          throw new Error(body.error ?? `PDF generation failed (${res.status})`)
+        const body = (await res.json().catch(() => ({}))) as PublicRunReportResult | { error?: string }
+        if (!("status" in body) || body.status === "FAILED") {
+          const message = "status" in body ? body.error.message : body.error
+          throw new Error(message ?? `PDF generation failed (${res.status})`)
         }
-        currentUrl = URL.createObjectURL(await res.blob())
-        if (!cancelled) setUrl(currentUrl)
+        if (!cancelled) setUrl(body.artifact.downloadPath)
       } catch (reason) {
         if (!cancelled) setError(reason instanceof Error ? reason.message : "PDF generation failed")
       } finally {
@@ -108,7 +107,6 @@ export function PdfViewer({ reportId, refreshVersion }: PreviewViewerProps) {
     void run()
     return () => {
       cancelled = true
-      if (currentUrl) URL.revokeObjectURL(currentUrl)
     }
   }, [reportId, refreshVersion])
 

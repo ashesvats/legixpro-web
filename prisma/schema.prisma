@@ -48,6 +48,12 @@ enum FileAccessEffect {
   DENY
 }
 
+enum ReportRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 model User {
   id                         String                @id @default(cuid())
   email                      String                @unique
@@ -75,6 +81,40 @@ model User {
   uploadedFileNodes          FileNode[]            @relation("FileUploadedBy")
   fileAccessRules            FileNodeAccessRule[]  @relation("FileAccessRuleUser")
   fileAccessAudits           FileNodeAccessAudit[] @relation("FileAccessAuditUser")
+  reportRuns                 ReportRun[]           @relation("ReportRunActor")
+}
+
+model ReportRun {
+  id                   String          @id
+  reportId             String
+  status               ReportRunStatus @default(RUNNING)
+  actorUserId          String?
+  actorUser            User?           @relation("ReportRunActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  requestInput         Json?
+  resolvedDataSnapshot Json?
+  manifestSnapshot     Json?
+  definitionHash       String?
+  outputStoragePath    String?
+  outputFileName       String?
+  outputMimeType       String?
+  outputSizeBytes      Int?
+  outputChecksum       String?
+  pageCount            Int?
+  warnings             Json?
+  errorStage           String?
+  errorCode            String?
+  errorMessage         String?
+  errorDetails         Json?
+  startedAt            DateTime        @default(now())
+  completedAt          DateTime?
+  durationMs           Int?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([reportId, startedAt])
+  @@index([status, startedAt])
+  @@index([actorUserId, startedAt])
+  @@index([outputStoragePath])
 }
 
 model EmailTemplate {
