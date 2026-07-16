@@ -1,0 +1,23 @@
+{% extends "layout/base.njk" %}
+{% import "components/transaction-table.njk" as transactionTable %}
+
+{% block content %}
+  {% include "components/header.njk" %}
+
+  <section class="statement-summary">
+    <div class="statement-summary__row">
+      <span class="statement-summary__label">Opening balance</span>
+      <span class="statement-summary__value">{{ account.openingBalance | currency(customer.currency) }}</span>
+    </div>
+    <div class="statement-summary__row">
+      <span class="statement-summary__label">Closing balance</span>
+      <span class="statement-summary__value">{{ account.closingBalance | currency(customer.currency) }}</span>
+    </div>
+  </section>
+
+  <section class="statement-transactions">
+    {{ transactionTable.render(transactions, customer.currency) }}
+  </section>
+
+  {% include "components/footer.njk" %}
+{% endblock %}

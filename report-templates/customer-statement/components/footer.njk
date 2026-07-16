@@ -1,0 +1,11 @@
+{#
+  Footer component — static content shown in the flowed HTML. The live page
+  number / page count (report.json `pagination.footer`, e.g.
+  "Page {page} of {pages}") is rendered by the Paged Media layer via `@page`
+  CSS counters at PDF generation time (see styles/main.css), not here.
+#}
+<footer class="statement-footer">
+  <p class="statement-footer__note">
+    This statement is generated for informational purposes. Contact support if you notice any discrepancy.
+  </p>
+</footer>

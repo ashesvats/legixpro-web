@@ -1,0 +1,23 @@
+{#
+  Header component — customer + period summary.
+  Expects: customer { name, accountNumber, currency }, period { label }
+#}
+<header class="statement-header">
+  <div class="statement-header__brand">
+    <span class="statement-header__title">Customer Statement</span>
+  </div>
+  <div class="statement-header__details">
+    <div class="statement-header__row">
+      <span class="statement-header__label">Account holder</span>
+      <span class="statement-header__value">{{ customer.name }}</span>
+    </div>
+    <div class="statement-header__row">
+      <span class="statement-header__label">Account number</span>
+      <span class="statement-header__value">{{ customer.accountNumber }}</span>
+    </div>
+    <div class="statement-header__row">
+      <span class="statement-header__label">Statement period</span>
+      <span class="statement-header__value">{{ period.label }}</span>
+    </div>
+  </div>
+</header>

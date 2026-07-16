@@ -2,23 +2,25 @@
  * Report Studio — Nunjucks environment factory (WP2)
  *
  * Builds a Nunjucks `Environment` whose `FileSystemLoader` is scoped to a
- * single report folder under `public/reports/<reportId>/`, so `{% extends %}`,
+ * single definition folder (a report, or a starter template), so `{% extends %}`,
  * `{% include %}`, and `{% import %}` resolve relative to that folder and
  * cannot escape it. Also registers the Report Studio filter library.
  */
 
-import path from "node:path"
 import nunjucks from "nunjucks"
-import { REPORTS_ROOT, ReportIdSchema } from "@/lib/report-studio/contract"
+import type { DefinitionKind } from "@/lib/report-studio/contract"
+import { resolveDefinitionRoot } from "@/lib/report-studio/paths"
 import { REPORT_STUDIO_FILTERS } from "@/lib/report-studio/render/filters"
 
-/** Absolute, on-disk folder for a given report id. Validates the id first. */
-export function reportFolderPath(reportId: string): string {
-  const parsed = ReportIdSchema.safeParse(reportId)
-  if (!parsed.success) {
-    throw new Error(`Invalid report id: ${reportId}`)
-  }
-  return path.join(process.cwd(), REPORTS_ROOT, parsed.data)
+/**
+ * Absolute, on-disk folder for a given definition id. Validates the id first.
+ *
+ * `kind` defaults to "report"; the gallery passes "template" so a starter
+ * template can be rendered for its cover image without ever being copied into
+ * `public/reports` first.
+ */
+export function reportFolderPath(reportId: string, kind: DefinitionKind = "report"): string {
+  return resolveDefinitionRoot(kind, reportId)
 }
 
 /**
@@ -28,8 +30,11 @@ export function reportFolderPath(reportId: string): string {
  * out of the report. Nunjucks itself also rejects ".." path segments in its
  * loader path resolution.
  */
-export function createReportNunjucksEnv(reportId: string): nunjucks.Environment {
-  const root = reportFolderPath(reportId)
+export function createReportNunjucksEnv(
+  reportId: string,
+  kind: DefinitionKind = "report"
+): nunjucks.Environment {
+  const root = reportFolderPath(reportId, kind)
 
   const loader = new nunjucks.FileSystemLoader(root, {
     watch: false,

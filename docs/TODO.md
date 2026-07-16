@@ -21,6 +21,28 @@ session) and hide or disable the write and export affordances when absent.
 "you don't have access" page. Report Studio matches the existing convention here
 (`/files` behaves identically) — worth fixing once, globally, not per module.
 
+**Also here:** the Library's new Export button and the `/report-studio/new`
+screen are both `reports:manage` server-side but are not hidden from a
+`reports:view` user, so they fall under the same fix.
+
+## 1b. Report Studio — gallery covers never go stale
+
+**Status:** Deferred by decision when import/export landed. Lazy generation is
+implemented and considered good enough for now; caching/invalidation was
+explicitly pushed to a later iteration.
+
+**Finding:** `preview.png` is rendered on the first request that needs it and
+then served from disk forever. Editing a report does not invalidate it, so the
+Library card can show a cover that no longer matches the report. The only way to
+refresh one today is to delete `preview.png` from the editor's file tree.
+
+**What we need to do:** Decide an invalidation trigger. Candidates, roughly in
+increasing cost: an explicit "Update preview" button in the editor; regenerate
+after each successful `runReport()`; or a staleness check against a hash of the
+definition (`ReportRun.definitionHash` already computes one — reuse it rather
+than inventing a second). Also consider whether covers should be downscaled to a
+real thumbnail; they are currently full page-size PNGs (~100KB).
+
 ---
 
 # Report Studio

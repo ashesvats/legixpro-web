@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -42,5 +43,16 @@ next-env.d.ts
 
 /lib/generated/prisma
 /public/PDF/
+
+# SQLite dev database (project now uses Dockerized Postgres, see docker-compose.yml)
+/dev.db
+
+# Report Studio: gallery covers are rendered on demand and cached in the
+# definition folder, and the render/import/preview pipelines stage scratch
+# files there. Generated output — not part of a definition's source.
+/public/reports/*/preview.png
+/report-templates/*/preview.png
+/public/reports/.staging-*
+.report-studio-*
 
 .npm-cache/

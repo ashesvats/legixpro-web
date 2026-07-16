@@ -1,0 +1,45 @@
+{
+  "kind": "report-studio-archive",
+  "schemaVersion": 1,
+  "reportId": "custom1",
+  "reportName": "Customer Spending and Savings Report",
+  "exportedAt": "2026-07-16T15:47:13.115Z",
+  "exportedBy": "admin@ledgixpro.local",
+  "files": [
+    {
+      "path": "assets/vendor/chart.umd.js",
+      "sizeBytes": 1400,
+      "sha256": "872cd4e55867e0bcd4e88f4c27aa7af24ab1685581221500019a62b6575f0641"
+    },
+    {
+      "path": "components/footer.njk",
+      "sizeBytes": 138,
+      "sha256": "e3aedffcf6930d5dab3b14190dd42e0c8164f86c1b7f762d62bd88aefcdd5a27"
+    },
+    {
+      "path": "components/header.njk",
+      "sizeBytes": 206,
+      "sha256": "64b2bcfaf548242236f46f90eeb2527f89bca5f651f51d92f16c43607d392778"
+    },
+    {
+      "path": "data.json",
+      "sizeBytes": 3950,
+      "sha256": "6dbe3d24050ebde163865e5148c546dfe16c07412cdfb93a6456c9e6357d2f30"
+    },
+    {
+      "path": "main.njk",
+      "sizeBytes": 5475,
+      "sha256": "5d5daaa687eed84ce00a63ec7099eb1e5a3188d225da027eae346fb9cf418a45"
+    },
+    {
+      "path": "report.json",
+      "sizeBytes": 440,
+      "sha256": "408a4287708a064a42b5b2ec4de19e94b424761dee25b870a84bef95bd3c8c74"
+    },
+    {
+      "path": "styles/main.css",
+      "sizeBytes": 3715,
+      "sha256": "601ee391f223675854bb43dfb6df4ab7da1a7377e9733678b02401c01cb63226"
+    }
+  ]
+}

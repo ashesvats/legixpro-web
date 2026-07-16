@@ -1,1 +1,0 @@
-ALTER TABLE "EmailTemplate" ADD COLUMN "templateVariables" JSONB NOT NULL DEFAULT '[]';

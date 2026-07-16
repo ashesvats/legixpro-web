@@ -15,6 +15,7 @@ import {
   MANIFEST_FILE,
   ReportManifest,
   ReportManifestSchema,
+  type DefinitionKind,
 } from "@/lib/report-studio/contract"
 import { createReportNunjucksEnv, reportFolderPath } from "@/lib/report-studio/render/nunjucks-env"
 
@@ -38,8 +39,11 @@ async function fileExists(absPath: string): Promise<boolean> {
 }
 
 /** Load and validate a report's `report.json`. Throws if missing/invalid. */
-export async function loadReportManifest(reportId: string): Promise<ReportManifest> {
-  const root = reportFolderPath(reportId)
+export async function loadReportManifest(
+  reportId: string,
+  kind: DefinitionKind = "report"
+): Promise<ReportManifest> {
+  const root = reportFolderPath(reportId, kind)
   const manifestPath = path.join(root, MANIFEST_FILE)
 
   let raw: unknown
@@ -66,8 +70,12 @@ export async function loadReportManifest(reportId: string): Promise<ReportManife
 }
 
 /** Load the report's design-time data (`manifest.data`, default data.json). */
-export async function loadReportData(reportId: string, manifest: ReportManifest): Promise<unknown> {
-  const root = reportFolderPath(reportId)
+export async function loadReportData(
+  reportId: string,
+  manifest: ReportManifest,
+  kind: DefinitionKind = "report"
+): Promise<unknown> {
+  const root = reportFolderPath(reportId, kind)
   const dataPath = path.join(root, manifest.data ?? DEFAULT_DATA_FILE)
 
   if (!(await fileExists(dataPath))) {
@@ -91,19 +99,24 @@ export async function loadReportData(reportId: string, manifest: ReportManifest)
  * CSS inlined into `<head>`. This is the fast, UNPAGINATED preview path —
  * pagination is applied later, at PDF-generation time.
  */
-export async function renderReport(reportId: string, dataOverride?: unknown): Promise<RenderReportResult> {
+export async function renderReport(
+  reportId: string,
+  dataOverride?: unknown,
+  kind: DefinitionKind = "report"
+): Promise<RenderReportResult> {
   const warnings: string[] = []
-  const manifest = await loadReportManifest(reportId)
-  const root = reportFolderPath(reportId)
+  const manifest = await loadReportManifest(reportId, kind)
+  const root = reportFolderPath(reportId, kind)
 
-  const data = dataOverride !== undefined ? dataOverride : await loadReportData(reportId, manifest)
+  const data =
+    dataOverride !== undefined ? dataOverride : await loadReportData(reportId, manifest, kind)
 
   const mainPath = path.join(root, manifest.main)
   if (!(await fileExists(mainPath))) {
     throw new Error(`Report "${reportId}" main template not found: ${manifest.main}`)
   }
 
-  const env = createReportNunjucksEnv(reportId)
+  const env = createReportNunjucksEnv(reportId, kind)
 
   let body: string
   try {

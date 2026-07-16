@@ -36,6 +36,7 @@ import {
   type RenameNodeRequest,
   type ReportManifest,
   type ReportSummary,
+  type ReportTemplateSummary,
   type WriteFileRequest,
 } from "@/lib/report-studio/contract"
 import {
@@ -48,10 +49,18 @@ import {
 } from "@/lib/report-studio/fs-service"
 import { readManifest, writeManifest } from "@/lib/report-studio/manifest"
 import { createReportScaffold, deleteReportById, listReportSummaries } from "@/lib/report-studio/library"
+import {
+  createReportFromTemplate as createReportFromTemplateOnDisk,
+  listReportTemplateSummaries,
+} from "@/lib/report-studio/templates"
 
 const createReportInputSchema = z.object({
   name: z.string().trim().min(1, "Report name is required.").max(160, "Report name is too long."),
   id: ReportIdSchema.optional(),
+})
+
+const createFromTemplateInputSchema = createReportInputSchema.extend({
+  templateId: ReportIdSchema,
 })
 
 function toMutationError(error: unknown, fallbackMessage: string): string {
@@ -85,6 +94,34 @@ export async function createReport(input: {
     return { ok: true, id }
   } catch (error) {
     return { ok: false, error: toMutationError(error, "Failed to create report.") }
+  }
+}
+
+/** Starter templates offered on the "New report" screen. */
+export async function listReportTemplates(): Promise<ReportTemplateSummary[]> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioRead)
+  return listReportTemplateSummaries()
+}
+
+/** Create a report by copying a starter template. */
+export async function createReportFromTemplate(input: {
+  templateId: string
+  name: string
+  id?: string
+}): Promise<MutationResult & { id?: string }> {
+  await requireAccessPolicy(ACCESS_POLICIES.actions.reportStudioWrite)
+
+  const parsed = createFromTemplateInputSchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid report input." }
+  }
+
+  try {
+    const { id } = await createReportFromTemplateOnDisk(parsed.data)
+    revalidatePath("/report-studio")
+    return { ok: true, id }
+  } catch (error) {
+    return { ok: false, error: toMutationError(error, "Failed to create report from template.") }
   }
 }
 

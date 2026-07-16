@@ -21,11 +21,30 @@ import { z } from "zod"
 /** Root, relative to the Next.js project cwd. Reports live one folder deep. */
 export const REPORTS_ROOT = "public/reports" as const
 
+/**
+ * Root for the starter templates offered on the "New report" screen. Same
+ * folder shape as a report, but deliberately OUTSIDE `public/`: a template is
+ * never rendered for a customer, never has a ReportRun, and must not be
+ * statically served. (`REPORTS_ROOT` living under `public/` is a known wart —
+ * see docs/REPORT_STUDIO_ARCHITECTURE.md — not a pattern to repeat.)
+ */
+export const REPORT_TEMPLATES_ROOT = "report-templates" as const
+
+/** The two definition roots share one folder shape; `kind` picks the root. */
+export const DefinitionKind = z.enum(["report", "template"])
+export type DefinitionKind = z.infer<typeof DefinitionKind>
+
 /** Reserved report-relative file names with special meaning. */
 export const MANIFEST_FILE = "report.json" as const
 export const DEFAULT_MAIN_FILE = "main.njk" as const
 export const DEFAULT_DATA_FILE = "data.json" as const
 export const DEFAULT_STYLES_FILE = "styles/main.css" as const
+/**
+ * Gallery cover image. Lives INSIDE the definition folder so it travels with
+ * an export archive and is removed with the report — no orphan cache, no DB
+ * row. Generated lazily on first request (see lib/report-studio/preview-image.ts).
+ */
+export const DEFAULT_PREVIEW_FILE = "preview.png" as const
 /** Application-owned root for generated report artifacts. */
 export const REPORT_OUTPUT_ROOT = "public/PDF" as const
 export const DEFAULT_OUTPUT_DIRECTORY = "reports" as const
@@ -189,6 +208,8 @@ export const ReportManifestSchema = z.object({
   styles: z.string().optional(),
   /** Design-time data file, report-relative. Defaults to data.json. */
   data: z.string().default(DEFAULT_DATA_FILE),
+  /** Gallery cover image, report-relative. Defaults to preview.png. */
+  preview: z.string().optional(),
   pagination: PaginationConfigSchema.default({
     enabled: true,
     format: "A4",
@@ -212,6 +233,12 @@ export interface ReportSummary {
   updatedAt?: string
   /** Whether report.json parsed cleanly. */
   valid: boolean
+}
+
+/** Card on the "New report" screen. `description` comes from the manifest name. */
+export interface ReportTemplateSummary {
+  id: string
+  name: string
 }
 
 /* ------------------------------------------------------------------ *
@@ -300,6 +327,83 @@ export type DeleteNodeRequest = z.infer<typeof DeleteNodeRequestSchema>
 export interface MutationResult {
   ok: boolean
   error?: string
+}
+
+/* ------------------------------------------------------------------ *
+ * Import / export archive
+ * ------------------------------------------------------------------ *
+ * A report definition round-trips as a zip:
+ *
+ *   export.json          <- envelope (this contract)
+ *   report/report.json   <- the definition, byte-identical to on-disk
+ *   report/main.njk
+ *   report/...
+ *
+ * The envelope is deliberately SEPARATE from report.json: report.json is the
+ * report's own contract and must not differ between an imported report and an
+ * authored one. Everything that describes the *transfer* lives here instead.
+ */
+
+/** Bump when the archive layout changes; the importer rejects what it can't read. */
+export const ARCHIVE_SCHEMA_VERSION = 1 as const
+export const ARCHIVE_ENVELOPE_FILE = "export.json" as const
+/** Every definition file sits under this prefix inside the zip. */
+export const ARCHIVE_REPORT_PREFIX = "report/" as const
+
+/**
+ * Import limits. An archive is untrusted input, so these are enforced against
+ * the DECLARED UNCOMPRESSED size before anything is inflated — checking the
+ * compressed size instead is how a zip bomb gets in.
+ */
+export const ARCHIVE_LIMITS = {
+  maxUploadBytes: 25 * 1024 * 1024,
+  maxEntries: 500,
+  maxFileBytes: 10 * 1024 * 1024,
+  maxTotalBytes: 50 * 1024 * 1024,
+} as const
+
+/**
+ * Extensions an archive may contain — the same set the editor can classify
+ * (`FILE_TYPE_BY_EXT`), so an import can never introduce a file the studio
+ * itself doesn't understand. Anything else is rejected rather than skipped.
+ *
+ * NOTE: `js` is on this list because `FILE_TYPE_BY_EXT` has it and reports may
+ * carry browser-side chart scripts. Nothing in a report folder is executed
+ * server-side today (Nunjucks renders in a report-scoped env). When RS-2 lands
+ * `data.js`, importing an archive becomes importing SERVER-EXECUTED code and
+ * this boundary must be revisited — see docs/TODO.md RS-2.
+ */
+export const ARCHIVE_ALLOWED_EXTENSIONS: readonly string[] = Object.keys(FILE_TYPE_BY_EXT)
+
+const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, "Checksum must be a hex SHA-256 digest.")
+
+export const ReportArchiveEntrySchema = z.object({
+  /** Report-relative POSIX path, i.e. the zip path minus ARCHIVE_REPORT_PREFIX. */
+  path: RelPath,
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: Sha256Schema,
+})
+export type ReportArchiveEntry = z.infer<typeof ReportArchiveEntrySchema>
+
+export const ReportArchiveEnvelopeSchema = z.object({
+  /** Discriminator, so a random zip fails fast with a clear message. */
+  kind: z.literal("report-studio-archive"),
+  schemaVersion: z.literal(ARCHIVE_SCHEMA_VERSION),
+  /** The id the report had when exported; the importer may assign a new one. */
+  reportId: ReportIdSchema,
+  reportName: z.string().min(1),
+  exportedAt: z.string(),
+  exportedBy: z.string().optional(),
+  appVersion: z.string().optional(),
+  files: z.array(ReportArchiveEntrySchema).min(1),
+})
+export type ReportArchiveEnvelope = z.infer<typeof ReportArchiveEnvelopeSchema>
+
+/** Result of a successful import. */
+export interface ImportReportResult {
+  id: string
+  name: string
+  warnings: string[]
 }
 
 /* ------------------------------------------------------------------ *

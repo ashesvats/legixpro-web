@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: legixpro-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-legixpro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-legixpro}
+      POSTGRES_DB: ${POSTGRES_DB:-legixpro}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - legixpro-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-legixpro} -d ${POSTGRES_DB:-legixpro}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  legixpro-postgres-data:

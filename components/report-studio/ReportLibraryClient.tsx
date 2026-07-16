@@ -1,26 +1,24 @@
 "use client"
 
 /**
- * Report Studio — Library list + "New report" dialog (plan §0).
+ * Report Studio — Library list (plan §0).
+ *
+ * Creating a report moved to its own screen (`/report-studio/new`) once there
+ * was more than one way to start one — blank, from a template, or from an
+ * archive. This list opens and exports what already exists.
  */
 
-import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon, FolderOpenIcon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  AlertCircleIcon,
+  CheckmarkCircle02Icon,
+  Download01Icon,
+  FolderOpenIcon,
+} from "@hugeicons/core-free-icons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Table,
   TableBody,
@@ -29,7 +27,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { createReport } from "@/app/(protected)/report-studio/actions"
 import type { ReportSummary } from "@/lib/report-studio/contract"
 
 export interface ReportLibraryClientProps {
@@ -38,33 +35,6 @@ export interface ReportLibraryClientProps {
 }
 
 export function ReportLibraryClient({ reports, loadError }: ReportLibraryClientProps) {
-  const router = useRouter()
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [name, setName] = useState("")
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleCreate() {
-    if (!name.trim() || creating) return
-    setCreating(true)
-    setError(null)
-    try {
-      const result = await createReport({ name: name.trim() })
-      if (!result.ok || !result.id) {
-        setError(result.error ?? "Could not create report")
-        return
-      }
-      setDialogOpen(false)
-      setName("")
-      router.push(`/report-studio/${result.id}`)
-      router.refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create report")
-    } finally {
-      setCreating(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -74,9 +44,11 @@ export function ReportLibraryClient({ reports, loadError }: ReportLibraryClientP
             Author files-based reports with Nunjucks templates and generate paginated PDFs.
           </p>
         </div>
-        <Button onClick={() => setDialogOpen(true)}>
-          <HugeiconsIcon icon={Add01Icon} strokeWidth={2} size={18} />
-          New report
+        <Button asChild>
+          <Link href="/report-studio/new">
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} size={18} />
+            New report
+          </Link>
         </Button>
       </div>
 
@@ -119,13 +91,26 @@ export function ReportLibraryClient({ reports, loadError }: ReportLibraryClientP
                     </Badge>
                   </TableCell>
                   <TableCell>{report.updatedAt ? new Date(report.updatedAt).toLocaleString() : "—"}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/report-studio/${report.id}`}>
-                        <HugeiconsIcon icon={FolderOpenIcon} size={14} strokeWidth={2} />
-                        Open
-                      </Link>
-                    </Button>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      {/* A plain link, not fetch(): the browser streams the zip
+                          straight to disk with the route's filename. An invalid
+                          manifest can't be packed, so the route would 400. */}
+                      {report.valid ? (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={`/api/report-studio/${report.id}/archive`} download>
+                            <HugeiconsIcon icon={Download01Icon} size={14} strokeWidth={2} />
+                            Export
+                          </a>
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/report-studio/${report.id}`}>
+                          <HugeiconsIcon icon={FolderOpenIcon} size={14} strokeWidth={2} />
+                          Open
+                        </Link>
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -133,37 +118,6 @@ export function ReportLibraryClient({ reports, loadError }: ReportLibraryClientP
           </Table>
         </div>
       )}
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>New report</DialogTitle>
-            <DialogDescription>
-              Creates a report folder under public/reports with a starter main.njk, data.json, and
-              report.json.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="rs-report-name">Report name</Label>
-            <Input
-              id="rs-report-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Customer Statement"
-              autoFocus
-            />
-          </div>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button disabled={creating || !name.trim()} onClick={handleCreate}>
-              {creating ? "Creating…" : "Create report"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

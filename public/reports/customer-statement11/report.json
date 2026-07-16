@@ -1,0 +1,21 @@
+{
+  "id": "customer-statement11",
+  "name": "Customer Statement11",
+  "main": "main.njk",
+  "styles": "styles/main.css",
+  "data": "data.json",
+  "pagination": {
+    "enabled": true,
+    "format": "A4",
+    "orientation": "portrait",
+    "margins": "20mm",
+    "footer": "Page {page} of {pages}"
+  },
+  "output": {
+    "directory": "customer-statements",
+    "fileNameTemplate": "{reportId}-{date}-{time}-{runId}.pdf",
+    "collision": "suffix"
+  },
+  "createdAt": "2026-07-16T15:46:55.683Z",
+  "updatedAt": "2026-07-16T15:46:55.683Z"
+}

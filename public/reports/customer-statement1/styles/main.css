@@ -1,0 +1,125 @@
+/* Customer Statement — main stylesheet.
+   `@page` rules below drive the CSS Paged Media (Paged.js) layer at PDF
+   generation time when report.json `pagination.enabled` is true; the running
+   footer uses `pagination.footer` ("Page {page} of {pages}") substituted by
+   the render pipeline into the `content` values below. */
+
+@page {
+  size: A4 portrait;
+  margin: 20mm;
+
+  @bottom-center {
+    content: "Page " counter(page) " of " counter(pages);
+    font-size: 9pt;
+    color: #666666;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-size: 11pt;
+  color: #1a1a1a;
+  background: #ffffff;
+}
+
+.statement {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.statement-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 2px solid #1a1a1a;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.statement-header__title {
+  font-size: 16pt;
+  font-weight: 700;
+}
+
+.statement-header__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  font-size: 9.5pt;
+  margin-bottom: 2px;
+}
+
+.statement-header__label {
+  color: #666666;
+}
+
+.statement-header__value {
+  font-weight: 600;
+  text-align: right;
+}
+
+.statement-summary {
+  display: flex;
+  justify-content: space-between;
+  background: #f5f5f5;
+  border-radius: 4px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+}
+
+.statement-summary__row {
+  display: flex;
+  flex-direction: column;
+  font-size: 10pt;
+}
+
+.statement-summary__label {
+  color: #666666;
+  font-size: 8.5pt;
+}
+
+.statement-summary__value {
+  font-weight: 700;
+}
+
+.transaction-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+
+.transaction-table thead tr {
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.transaction-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 700;
+}
+
+.transaction-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.transaction-table__col-amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.statement-footer {
+  margin-top: 24px;
+  border-top: 1px solid #e0e0e0;
+  padding-top: 8px;
+}
+
+.statement-footer__note {
+  font-size: 8pt;
+  color: #999999;
+}

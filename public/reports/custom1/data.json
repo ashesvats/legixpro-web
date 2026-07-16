@@ -1,0 +1,64 @@
+{
+  "customer": {
+    "name": "Avery Morgan",
+    "accountName": "Avery Morgan Everyday Account",
+    "accountNumber": "•••• 4821",
+    "customerId": "CUS-10482",
+    "email": "avery.morgan@example.com",
+    "phone": "+1 (555) 014-2890",
+    "address": "1842 Willow Crest, Portland, OR 97205"
+  },
+  "period": {
+    "label": "January 1 – March 31, 2026",
+    "generatedOn": "April 2, 2026"
+  },
+  "summary": {
+    "openingBalance": 12480.5,
+    "closingBalance": 12830.25,
+    "totalSpent": 2350.25,
+    "savingsPoints": 1280
+  },
+  "transactions": [
+    { "date": "2026-01-03", "description": "Cedar Market Grocery", "category": "Groceries", "amount": 182.4, "type": "Debit" },
+    { "date": "2026-01-07", "description": "Northstar Utilities", "category": "Bills & Utilities", "amount": 246.8, "type": "Debit" },
+    { "date": "2026-01-12", "description": "Cityline Transit Pass", "category": "Transport", "amount": 96, "type": "Debit" },
+    { "date": "2026-01-18", "description": "Harbor & Pine Dining", "category": "Dining", "amount": 128.55, "type": "Debit" },
+    { "date": "2026-01-23", "description": "Oak Street Pharmacy", "category": "Health", "amount": 74.25, "type": "Debit" },
+    { "date": "2026-01-31", "description": "Monthly savings transfer", "category": "Savings", "amount": 850, "type": "Credit" },
+    { "date": "2026-02-02", "description": "Cedar Market Grocery", "category": "Groceries", "amount": 214.7, "type": "Debit" },
+    { "date": "2026-02-09", "description": "Northstar Utilities", "category": "Bills & Utilities", "amount": 221.3, "type": "Debit" },
+    { "date": "2026-02-14", "description": "Harbor & Pine Dining", "category": "Dining", "amount": 176.4, "type": "Debit" },
+    { "date": "2026-02-20", "description": "Metro Fuel Station", "category": "Transport", "amount": 112.5, "type": "Debit" },
+    { "date": "2026-02-25", "description": "Brightwell Wellness", "category": "Health", "amount": 140, "type": "Debit" },
+    { "date": "2026-02-28", "description": "Monthly savings transfer", "category": "Savings", "amount": 900, "type": "Credit" },
+    { "date": "2026-03-04", "description": "Cedar Market Grocery", "category": "Groceries", "amount": 198.6, "type": "Debit" },
+    { "date": "2026-03-10", "description": "Northstar Utilities", "category": "Bills & Utilities", "amount": 235.9, "type": "Debit" },
+    { "date": "2026-03-16", "description": "Harbor & Pine Dining", "category": "Dining", "amount": 154.75, "type": "Debit" },
+    { "date": "2026-03-21", "description": "Cityline Transit Pass", "category": "Transport", "amount": 96, "type": "Debit" },
+    { "date": "2026-03-27", "description": "Oak Street Pharmacy", "category": "Health", "amount": 72.1, "type": "Debit" },
+    { "date": "2026-03-31", "description": "Monthly savings transfer", "category": "Savings", "amount": 950, "type": "Credit" }
+  ],
+  "charts": {
+    "spendingByCategory": {
+      "labels": ["Groceries", "Bills & Utilities", "Dining", "Transport", "Health"],
+      "values": [595.7, 704, 459.7, 304.5, 286.35],
+      "currency": "USD"
+    },
+    "savingsPoints": {
+      "labels": ["January", "February", "March"],
+      "values": [360, 410, 510],
+      "unit": "points"
+    }
+  },
+  "termsAndConditions": [
+    "This report is provided for information and personal financial planning only.",
+    "Transaction descriptions and categories are supplied for convenience and may not reflect merchant classifications.",
+    "Balances and totals are based on the reporting period shown and may exclude pending activity.",
+    "Savings points are subject to the applicable rewards program rules and expiration terms."
+  ],
+  "notes": [
+    { "label": "Customer notes", "value": "Review recurring utility charges before the next statement cycle." },
+    { "label": "Advisor notes", "value": "Maintain the monthly savings transfer target of $900 or more." },
+    { "label": "Follow-up date", "value": "April 15, 2026" }
+  ]
+}

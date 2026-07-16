@@ -1,0 +1,34 @@
+{#
+  Transaction table component.
+  Usage: {{ transactionTable.render(transactions, customer.currency) }}
+  Expects each transaction: { date, description, debit, credit, balance }
+  Uses project-provided Nunjucks filters (WP2): `date`, `currency`.
+#}
+{% macro render(transactions, currency) %}
+<table class="transaction-table">
+  <thead>
+    <tr>
+      <th class="transaction-table__col-date">Date</th>
+      <th class="transaction-table__col-description">Description</th>
+      <th class="transaction-table__col-amount">Debit</th>
+      <th class="transaction-table__col-amount">Credit</th>
+      <th class="transaction-table__col-amount">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for transaction in transactions %}
+    <tr>
+      <td class="transaction-table__col-date">{{ transaction.date | date }}</td>
+      <td class="transaction-table__col-description">{{ transaction.description }}</td>
+      <td class="transaction-table__col-amount">
+        {%- if transaction.debit %}{{ transaction.debit | currency(currency) }}{% else %}&ndash;{% endif -%}
+      </td>
+      <td class="transaction-table__col-amount">
+        {%- if transaction.credit %}{{ transaction.credit | currency(currency) }}{% else %}&ndash;{% endif -%}
+      </td>
+      <td class="transaction-table__col-amount">{{ transaction.balance | currency(currency) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}

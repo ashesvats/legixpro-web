@@ -4,9 +4,16 @@
  * Scans `public/reports/` for report folders, creates new report scaffolds,
  * and deletes whole reports. This is the module backing the Library page's
  * "list reports" / "new report" / "delete report" actions.
+ *
+ * A report can be materialized from three sources — a blank scaffold (here),
+ * a starter template (`templates.ts`), or an uploaded archive (`archive.ts`) —
+ * and all three claim their id through `resolveNewReportId` so the "never
+ * overwrite an existing report" rule has exactly one implementation.
  */
 
-import { mkdir, readdir, rm } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises"
+import path from "node:path"
 import {
   DEFAULT_DATA_FILE,
   DEFAULT_MAIN_FILE,
@@ -49,7 +56,98 @@ async function listReportDirNames(): Promise<string[]> {
     return []
   }
 
-  return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  // Only well-formed ids are reports. This also hides the `.staging-*` dirs
+  // used to publish a template copy / import atomically — without it they
+  // would surface in the Library as reports with an invalid manifest.
+  return entries
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => ReportIdSchema.safeParse(name).success)
+}
+
+/**
+ * Create an empty staging folder on the SAME filesystem as `public/reports`,
+ * so `publishStagedReport` can finish with an atomic rename. (A staging dir in
+ * the OS temp folder would risk a cross-device rename — EXDEV — and force a
+ * non-atomic copy.) The leading dot keeps it out of `listReportDirNames`.
+ */
+async function createStagingDir(): Promise<string> {
+  const stagingPath = path.join(reportsRootDir(), `.staging-${randomUUID()}`)
+  await mkdir(stagingPath, { recursive: true })
+  return stagingPath
+}
+
+/**
+ * Move a fully-built staging folder into place as `reportId`.
+ *
+ * Publication is the last step of every materialize path so a failure midway
+ * through building the folder never leaves a half-written report in the
+ * Library — the same compensation shape `runReport()` uses for artifacts.
+ * `rename` fails rather than overwriting if the target appeared in the
+ * meantime (the id was checked earlier, but not held).
+ */
+async function publishStagedReport(stagedPath: string, reportId: string): Promise<void> {
+  const reportRoot = resolveReportRoot(reportId)
+
+  try {
+    await stat(reportRoot)
+    throw new LibraryError(`A report with id "${reportId}" already exists.`)
+  } catch (error) {
+    if (error instanceof LibraryError) throw error
+    // ENOENT is the expected path — the target is free.
+  }
+
+  await rename(stagedPath, reportRoot)
+}
+
+/**
+ * Build a report folder in staging, then publish it atomically. `build`
+ * receives the staging path and writes the complete report into it; if it
+ * throws, staging is removed and no report is created.
+ */
+export async function materializeReport(
+  reportId: string,
+  build: (stagingPath: string) => Promise<void>
+): Promise<void> {
+  const stagingPath = await createStagingDir()
+
+  try {
+    await build(stagingPath)
+    await publishStagedReport(stagingPath, reportId)
+  } catch (error) {
+    await rm(stagingPath, { recursive: true, force: true })
+    throw error
+  }
+}
+
+/**
+ * Validate + claim an id for a report that does not exist yet. Callers pass a
+ * display name (slugified as a fallback) and optionally an explicit id.
+ *
+ * Throws if the id is malformed or already taken — deliberately, rather than
+ * suffixing: an existing report's folder must never be silently replaced by a
+ * template copy or an import. The caller surfaces the error and the author
+ * picks a different id.
+ */
+export async function resolveNewReportId(input: { name: string; id?: string }): Promise<string> {
+  const name = input.name.trim()
+  if (name.length === 0) {
+    throw new LibraryError("Report name is required.")
+  }
+
+  const candidateId = input.id?.trim() || slugify(name)
+  const idResult = ReportIdSchema.safeParse(candidateId)
+  if (!idResult.success) {
+    throw new LibraryError(idResult.error.issues[0]?.message ?? "Invalid report id.")
+  }
+  const id = idResult.data
+
+  const existingDirs = await listReportDirNames()
+  if (existingDirs.includes(id)) {
+    throw new LibraryError(`A report with id "${id}" already exists.`)
+  }
+
+  return id
 }
 
 /** List all reports for the Library page. */
@@ -77,22 +175,8 @@ export async function createReportScaffold(input: {
   id?: string
 }): Promise<{ id: string }> {
   const name = input.name.trim()
-  if (name.length === 0) {
-    throw new LibraryError("Report name is required.")
-  }
-
-  const candidateId = input.id?.trim() || slugify(name)
-  const idResult = ReportIdSchema.safeParse(candidateId)
-  if (!idResult.success) {
-    throw new LibraryError(idResult.error.issues[0]?.message ?? "Invalid report id.")
-  }
-  const id = idResult.data
-
+  const id = await resolveNewReportId(input)
   const reportRoot = resolveReportRoot(id)
-  const existingDirs = await listReportDirNames()
-  if (existingDirs.includes(id)) {
-    throw new LibraryError(`A report with id "${id}" already exists.`)
-  }
 
   await mkdir(reportRoot, { recursive: true })
 

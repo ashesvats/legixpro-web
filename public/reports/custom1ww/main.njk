@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ customer.name }} — Spending and Savings Report</title>
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <div class="report-shell">
+    {% include "components/header.njk" %}
+    <main>
+      <section class="cover-page page-break">
+        <p class="eyebrow">CUSTOMER REPORT</p>
+        <h1>Spending &amp;<br><span>Savings Review</span></h1>
+        <p class="cover-period">{{ period.label }}</p>
+        <div class="customer-card">
+          <div><span class="field-label">Customer</span><strong>{{ customer.name }}</strong><span>{{ customer.email }}</span><span>{{ customer.phone }}</span></div>
+          <div><span class="field-label">Account</span><strong>{{ customer.accountName }}</strong><span>{{ customer.accountNumber }}</span><span>{{ customer.customerId }}</span></div>
+          <div><span class="field-label">Address</span><span>{{ customer.address }}</span></div>
+        </div>
+        <div class="cover-rule"></div>
+        <p class="muted">Prepared {{ period.generatedOn }}</p>
+      </section>
+
+      <section class="report-section page-break">
+        <p class="eyebrow">AT A GLANCE</p><h2>Account overview</h2>
+        <div class="metric-grid">
+          <article class="metric-card"><span>Opening balance</span><strong>{{ summary.openingBalance | currency }}</strong></article>
+          <article class="metric-card"><span>Closing balance</span><strong>{{ summary.closingBalance | currency }}</strong></article>
+          <article class="metric-card"><span>Total spending</span><strong>{{ summary.totalSpent | currency }}</strong></article>
+          <article class="metric-card"><span>Savings points</span><strong>{{ summary.savingsPoints | number }}</strong></article>
+        </div>
+        <div class="insight-box"><strong>Account movement</strong><p>Your closing balance increased by {{ (summary.closingBalance - summary.openingBalance) | currency }} during the reporting period.</p></div>
+      </section>
+
+      <section class="report-section page-break">
+        <p class="eyebrow">ACTIVITY</p><h2>Transactions</h2>
+        {% for chunk in transactions | batch(6) %}
+        <table class="transaction-table"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th class="numeric">Amount</th></tr></thead><tbody>
+          {% for transaction in chunk %}<tr><td>{{ transaction.date }}</td><td>{{ transaction.description }}</td><td>{{ transaction.category }}</td><td><span class="pill pill--{{ transaction.type | lower }}">{{ transaction.type }}</span></td><td class="numeric {{ transaction.type | lower }}">{{ '+' if transaction.type == 'Credit' else '−' }}{{ transaction.amount | currency }}</td></tr>{% endfor %}
+        </tbody></table>
+        {% if not loop.last %}<div class="table-spacer"></div>{% endif %}
+        {% endfor %}
+      </section>
+
+      <section class="report-section page-break chart-page"><p class="eyebrow">SPENDING MIX</p><h2>Where your money went</h2><div class="chart-card"><figure><canvas id="spendingChart" aria-label="Spending by category doughnut chart"></canvas><figcaption>Spending by category</figcaption></figure><table class="chart-table"><tbody>{% for label in charts.spendingByCategory.labels %}<tr><td>{{ label }}</td><td class="numeric">{{ charts.spendingByCategory.values[loop.index0] | currency }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+      <section class="report-section page-break chart-page"><p class="eyebrow">REWARDS</p><h2>Savings points earned</h2><div class="chart-card chart-card--line"><figure><canvas id="pointsChart" aria-label="Savings points earned by month line chart"></canvas><figcaption>Monthly savings points</figcaption></figure><table class="chart-table"><tbody>{% for label in charts.savingsPoints.labels %}<tr><td>{{ label }}</td><td class="numeric">{{ charts.savingsPoints.values[loop.index0] | number }} points</td></tr>{% endfor %}</tbody></table></div></section>
+
+      <section class="report-section page-break"><p class="eyebrow">REFERENCE</p><h2>Terms, conditions &amp; notes</h2><div class="terms"><h3>Terms and conditions</h3><ol>{% for item in termsAndConditions %}<li>{{ item }}</li>{% endfor %}</ol></div><div class="notes"><h3>Notes</h3>{% for note in notes %}<div class="note-field"><span>{{ note.label }}</span><p>{{ note.value }}</p></div>{% endfor %}</div></section>
+    </main>
+    {% include "components/footer.njk" %}
+  </div>
+  <script src="assets/vendor/chart.umd.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var colors = ['#2f6f67', '#d79054', '#8b9a68', '#536a8b', '#b36d6d'];
+      new Chart(document.getElementById('spendingChart'), { type: 'doughnut', data: { labels: {{ charts.spendingByCategory.labels | dump | safe }}, datasets: [{ data: {{ charts.spendingByCategory.values | dump | safe }}, backgroundColor: colors }] }, options: { plugins: { legend: { position: 'bottom' } } } });
+      new Chart(document.getElementById('pointsChart'), { type: 'line', data: { labels: {{ charts.savingsPoints.labels | dump | safe }}, datasets: [{ label: 'Points', data: {{ charts.savingsPoints.values | dump | safe }}, borderColor: '#2f6f67', backgroundColor: 'rgba(47,111,103,.12)', fill: true }] }, options: { scales: { y: { beginAtZero: true } } } });
+      window.reportChartsReady = true;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "id": "custom1",
+  "name": "Customer Spending and Savings Report",
+  "main": "main.njk",
+  "styles": "styles/main.css",
+  "data": "data.json",
+  "pagination": {
+    "enabled": true,
+    "format": "A4",
+    "orientation": "portrait",
+    "margins": "18mm",
+    "footer": "Page {page} of {pages}"
+  },
+  "output": {
+    "directory": "reports",
+    "fileNameTemplate": "{reportId}-{timestamp}-{runId}.pdf",
+    "collision": "suffix"
+  }
+}

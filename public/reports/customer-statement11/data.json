@@ -1,0 +1,240 @@
+{
+  "customer": {
+    "name": "Amara N. Okafor",
+    "accountNumber": "0142-8837-2201",
+    "currency": "USD"
+  },
+  "period": {
+    "label": "1 June 2026 - 30 June 2026"
+  },
+  "account": {
+    "openingBalance": 4250.75,
+    "closingBalance": 5459.75
+  },
+  "transactions": [
+    {
+      "date": "2026-06-01",
+      "description": "Opening balance brought forward",
+      "debit": null,
+      "credit": null,
+      "balance": 4250.75
+    },
+    {
+      "date": "2026-06-03",
+      "description": "Salary deposit - Northbridge Ltd",
+      "debit": null,
+      "credit": 1800,
+      "balance": 6050.75
+    },
+    {
+      "date": "2026-06-05",
+      "description": "Grocery Mart POS purchase",
+      "debit": 86.4,
+      "credit": null,
+      "balance": 5964.35
+    },
+    {
+      "date": "2026-06-08",
+      "description": "Electric utility - auto debit",
+      "debit": 142.1,
+      "credit": null,
+      "balance": 5822.25
+    },
+    {
+      "date": "2026-06-12",
+      "description": "Transfer to savings account",
+      "debit": 500,
+      "credit": null,
+      "balance": 5322.25
+    },
+    {
+      "date": "2026-06-18",
+      "description": "ATM withdrawal",
+      "debit": 200,
+      "credit": null,
+      "balance": 5122.25
+    },
+    {
+      "date": "2026-06-24",
+      "description": "Freelance invoice payment received",
+      "debit": null,
+      "credit": 350,
+      "balance": 5472.25
+    },
+    {
+      "date": "2026-06-29",
+      "description": "Monthly account maintenance fee",
+      "debit": 12.5,
+      "credit": null,
+      "balance": 5459.75
+    },
+    {
+      "date": "2026-06-01",
+      "description": "Opening balance brought forward",
+      "debit": null,
+      "credit": null,
+      "balance": 4250.75
+    },
+    {
+      "date": "2026-06-03",
+      "description": "Salary deposit - Northbridge Ltd",
+      "debit": null,
+      "credit": 1800,
+      "balance": 6050.75
+    },
+    {
+      "date": "2026-06-05",
+      "description": "Grocery Mart POS purchase",
+      "debit": 86.4,
+      "credit": null,
+      "balance": 5964.35
+    },
+    {
+      "date": "2026-06-08",
+      "description": "Electric utility - auto debit",
+      "debit": 142.1,
+      "credit": null,
+      "balance": 5822.25
+    },
+    {
+      "date": "2026-06-12",
+      "description": "Transfer to savings account",
+      "debit": 500,
+      "credit": null,
+      "balance": 5322.25
+    },
+    {
+      "date": "2026-06-18",
+      "description": "ATM withdrawal",
+      "debit": 200,
+      "credit": null,
+      "balance": 5122.25
+    },
+    {
+      "date": "2026-06-24",
+      "description": "Freelance invoice payment received",
+      "debit": null,
+      "credit": 350,
+      "balance": 5472.25
+    },
+    {
+      "date": "2026-06-29",
+      "description": "Monthly account maintenance fee",
+      "debit": 12.5,
+      "credit": null,
+      "balance": 5459.75
+    },
+    {
+      "date": "2026-06-01",
+      "description": "Opening balance brought forward",
+      "debit": null,
+      "credit": null,
+      "balance": 4250.75
+    },
+    {
+      "date": "2026-06-03",
+      "description": "Salary deposit - Northbridge Ltd",
+      "debit": null,
+      "credit": 1800,
+      "balance": 6050.75
+    },
+    {
+      "date": "2026-06-05",
+      "description": "Grocery Mart POS purchase",
+      "debit": 86.4,
+      "credit": null,
+      "balance": 5964.35
+    },
+    {
+      "date": "2026-06-08",
+      "description": "Electric utility - auto debit",
+      "debit": 142.1,
+      "credit": null,
+      "balance": 5822.25
+    },
+    {
+      "date": "2026-06-12",
+      "description": "Transfer to savings account",
+      "debit": 500,
+      "credit": null,
+      "balance": 5322.25
+    },
+    {
+      "date": "2026-06-18",
+      "description": "ATM withdrawal",
+      "debit": 200,
+      "credit": null,
+      "balance": 5122.25
+    },
+    {
+      "date": "2026-06-24",
+      "description": "Freelance invoice payment received",
+      "debit": null,
+      "credit": 350,
+      "balance": 5472.25
+    },
+    {
+      "date": "2026-06-29",
+      "description": "Monthly account maintenance fee",
+      "debit": 12.5,
+      "credit": null,
+      "balance": 5459.75
+    },
+    {
+      "date": "2026-06-01",
+      "description": "Opening balance brought forward",
+      "debit": null,
+      "credit": null,
+      "balance": 4250.75
+    },
+    {
+      "date": "2026-06-03",
+      "description": "Salary deposit - Northbridge Ltd",
+      "debit": null,
+      "credit": 1800,
+      "balance": 6050.75
+    },
+    {
+      "date": "2026-06-05",
+      "description": "Grocery Mart POS purchase",
+      "debit": 86.4,
+      "credit": null,
+      "balance": 5964.35
+    },
+    {
+      "date": "2026-06-08",
+      "description": "Electric utility - auto debit",
+      "debit": 142.1,
+      "credit": null,
+      "balance": 5822.25
+    },
+    {
+      "date": "2026-06-12",
+      "description": "Transfer to savings account",
+      "debit": 500,
+      "credit": null,
+      "balance": 5322.25
+    },
+    {
+      "date": "2026-06-18",
+      "description": "ATM withdrawal",
+      "debit": 200,
+      "credit": null,
+      "balance": 5122.25
+    },
+    {
+      "date": "2026-06-24",
+      "description": "Freelance invoice payment received",
+      "debit": null,
+      "credit": 350,
+      "balance": 5472.25
+    },
+    {
+      "date": "2026-06-29",
+      "description": "Monthly account maintenance fee",
+      "debit": 12.5,
+      "credit": null,
+      "balance": 5459.75
+    }
+  ]
+}
