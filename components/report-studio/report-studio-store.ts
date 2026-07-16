@@ -11,16 +11,16 @@
 
 import { create } from "zustand"
 import type { ReportFileNode, ReportManifest } from "@/lib/report-studio/contract"
-import type { OpenTab } from "./report-studio.types"
+import type { OpenTab, ViewerTab, ViewerTabKind, WorkspaceTab } from "./report-studio.types"
 
 interface ReportStudioState {
   reportId: string | null
   tree: ReportFileNode | null
   manifest: ReportManifest | null
-  tabs: OpenTab[]
+  tabs: WorkspaceTab[]
   activePath: string | null
   explorerOpen: boolean
-  propertiesOpen: boolean
+  selectedExplorerNode: ReportFileNode | null
 
   initialize: (input: {
     reportId: string
@@ -31,6 +31,7 @@ interface ReportStudioState {
   setManifest: (manifest: ReportManifest | null) => void
 
   openTab: (tab: OpenTab) => void
+  openViewerTab: (kind: ViewerTabKind) => void
   setTabLoaded: (
     path: string,
     data: Pick<OpenTab, "fileType" | "isBinary" | "content" | "size" | "modifiedAt">
@@ -42,9 +43,9 @@ interface ReportStudioState {
   markTabSaved: (path: string, modifiedAt: string) => void
   renameTabPath: (from: string, to: string) => void
   removeTabsUnderPath: (path: string) => void
+  setSelectedExplorerNode: (node: ReportFileNode | null) => void
 
   toggleExplorer: () => void
-  toggleProperties: () => void
 }
 
 export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
@@ -54,10 +55,10 @@ export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
   tabs: [],
   activePath: null,
   explorerOpen: true,
-  propertiesOpen: true,
+  selectedExplorerNode: null,
 
   initialize: ({ reportId, tree, manifest }) =>
-    set({ reportId, tree, manifest, tabs: [], activePath: null }),
+    set({ reportId, tree, manifest, tabs: [], activePath: null, selectedExplorerNode: null }),
 
   setTree: (tree) => set({ tree }),
   setManifest: (manifest) => set({ manifest }),
@@ -71,13 +72,39 @@ export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
     set((state) => ({ tabs: [...state.tabs, tab], activePath: tab.path }))
   },
 
+  openViewerTab: (kind) => {
+    const path = `viewer:${kind}` as const
+    const existing = get().tabs.find((tab) => tab.path === path)
+    if (existing && existing.kind !== "file") {
+      set((state) => ({
+        tabs: state.tabs.map((tab) =>
+          tab.kind !== "file" && tab.path === path
+            ? { ...tab, refreshVersion: tab.refreshVersion + 1 }
+            : tab
+        ),
+        activePath: path,
+      }))
+      return
+    }
+    const viewerTab: ViewerTab = kind === "preview"
+      ? { kind: "preview", path: "viewer:preview", name: "Preview", refreshVersion: 0 }
+      : { kind: "pdf", path: "viewer:pdf", name: "PDF", refreshVersion: 0 }
+    set((state) => ({
+      tabs: [
+        ...state.tabs,
+        viewerTab,
+      ],
+      activePath: path,
+    }))
+  },
+
   // Fill in a placeholder tab once its content has been read from the server.
   // Must be a distinct action from openTab, which intentionally no-ops when a
   // tab for the path already exists.
   setTabLoaded: (path, data) =>
     set((state) => ({
       tabs: state.tabs.map((t) =>
-        t.path === path
+        t.kind === "file" && t.path === path
           ? {
               ...t,
               ...data,
@@ -108,19 +135,19 @@ export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
   updateTabContent: (path, content) =>
     set((state) => ({
       tabs: state.tabs.map((t) =>
-        t.path === path ? { ...t, content, dirty: content !== t.originalContent } : t
+        t.kind === "file" && t.path === path ? { ...t, content, dirty: content !== t.originalContent } : t
       ),
     })),
 
   setTabError: (path, error) =>
     set((state) => ({
-      tabs: state.tabs.map((t) => (t.path === path ? { ...t, error, loading: false } : t)),
+      tabs: state.tabs.map((t) => (t.kind === "file" && t.path === path ? { ...t, error, loading: false } : t)),
     })),
 
   markTabSaved: (path, modifiedAt) =>
     set((state) => ({
       tabs: state.tabs.map((t) =>
-        t.path === path
+        t.kind === "file" && t.path === path
           ? { ...t, originalContent: t.content, dirty: false, modifiedAt, error: undefined }
           : t
       ),
@@ -129,14 +156,16 @@ export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
   renameTabPath: (from, to) =>
     set((state) => ({
       tabs: state.tabs.map((t) =>
-        t.path === from ? { ...t, path: to, name: to.split("/").pop() ?? to } : t
+        t.kind === "file" && t.path === from ? { ...t, path: to, name: to.split("/").pop() ?? to } : t
       ),
       activePath: state.activePath === from ? to : state.activePath,
     })),
 
   removeTabsUnderPath: (path) =>
     set((state) => {
-      const nextTabs = state.tabs.filter((t) => t.path !== path && !t.path.startsWith(`${path}/`))
+      const nextTabs = state.tabs.filter(
+        (t) => t.kind !== "file" || (t.path !== path && !t.path.startsWith(`${path}/`))
+      )
       const activeStillOpen = nextTabs.some((t) => t.path === state.activePath)
       return {
         tabs: nextTabs,
@@ -145,5 +174,5 @@ export const useReportStudioStore = create<ReportStudioState>((set, get) => ({
     }),
 
   toggleExplorer: () => set((state) => ({ explorerOpen: !state.explorerOpen })),
-  toggleProperties: () => set((state) => ({ propertiesOpen: !state.propertiesOpen })),
+  setSelectedExplorerNode: (node) => set({ selectedExplorerNode: node }),
 }))

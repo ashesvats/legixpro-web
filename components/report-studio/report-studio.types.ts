@@ -8,8 +8,9 @@
 
 import type { FileType } from "@/lib/report-studio/contract"
 
-/** A file open in the tab bar. */
+/** A filesystem-backed file open in the tab bar. */
 export interface OpenTab {
+  kind: "file"
   /** Report-relative POSIX path; also the tab's stable key. */
   path: string
   /** Base file name for tab label. */
@@ -29,6 +30,19 @@ export interface OpenTab {
   /** Set when the read or a save failed. */
   error?: string
 }
+
+export type ViewerTabKind = "preview" | "pdf"
+
+interface ViewerTabBase {
+  refreshVersion: number
+}
+
+/** Reusable workspace views; neither is backed by an Explorer entry. */
+export type ViewerTab =
+  | (ViewerTabBase & { kind: "preview"; path: "viewer:preview"; name: "Preview" })
+  | (ViewerTabBase & { kind: "pdf"; path: "viewer:pdf"; name: "PDF" })
+
+export type WorkspaceTab = OpenTab | ViewerTab
 
 /**
  * Local-only draft fields for the image Properties panel variant (alt text,

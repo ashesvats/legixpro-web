@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { requireAccessPolicy } from "@/lib/auth"
+import { sessionSatisfiesPolicy } from "@/lib/rbac/check"
 import { ACCESS_POLICIES } from "@/lib/rbac/policies"
 import {
   Breadcrumb,
@@ -20,7 +21,7 @@ type ReportStudioEditorPageProps = {
 }
 
 export default async function ReportStudioEditorPage({ params }: ReportStudioEditorPageProps) {
-  await requireAccessPolicy(ACCESS_POLICIES.pages.reportStudio)
+  const session = await requireAccessPolicy(ACCESS_POLICIES.pages.reportStudio)
   const { reportId } = await params
 
   let tree: GetTreeResponse | null = null
@@ -57,7 +58,13 @@ export default async function ReportStudioEditorPage({ params }: ReportStudioEdi
       </header>
 
       {tree ? (
-        <ReportEditorClient reportId={tree.reportId} root={tree.root} manifest={tree.manifest} />
+        <ReportEditorClient
+          reportId={tree.reportId}
+          root={tree.root}
+          manifest={tree.manifest}
+          canWrite={sessionSatisfiesPolicy(session, ACCESS_POLICIES.actions.reportStudioWrite)}
+          canExport={sessionSatisfiesPolicy(session, ACCESS_POLICIES.actions.reportStudioExport)}
+        />
       ) : (
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-2 px-4 py-16 text-center">
           <p className="text-sm font-medium text-foreground">Could not load this report</p>

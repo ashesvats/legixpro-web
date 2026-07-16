@@ -60,10 +60,13 @@ export interface FileTreeProps {
   reportId: string
   root: ReportFileNode
   activePath: string | null
+  selectedPath: string | null
+  canWrite: boolean
   onOpenFile: (node: ReportFileNode) => void
+  onSelectNode: (node: ReportFileNode) => void
 }
 
-export function FileTree({ reportId, root, activePath, onOpenFile }: FileTreeProps) {
+export function FileTree({ reportId, root, activePath, selectedPath, canWrite, onOpenFile, onSelectNode }: FileTreeProps) {
   const setTree = useReportStudioStore((s) => s.setTree)
   const renameTabPath = useReportStudioStore((s) => s.renameTabPath)
   const removeTabsUnderPath = useReportStudioStore((s) => s.removeTabsUnderPath)
@@ -181,30 +184,25 @@ export function FileTree({ reportId, root, activePath, onOpenFile }: FileTreePro
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b px-2 py-1.5">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Explorer
-        </span>
-        <div className="flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            title="New file"
-            onClick={() => openCreateDialog("", "file")}
-          >
-            <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            title="New folder"
-            onClick={() => openCreateDialog("", "folder")}
-          >
-            <HugeiconsIcon icon={FolderAddIcon} size={14} strokeWidth={2} />
-          </Button>
-        </div>
+      <div className="flex items-center justify-end border-b px-2 py-1.5">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={!canWrite}>
+              <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
+              Add New Entity
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => openCreateDialog("", "file")}>
+              <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
+              New File
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => openCreateDialog("", "folder")}>
+              <HugeiconsIcon icon={FolderAddIcon} size={14} strokeWidth={2} />
+              New Folder
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto py-1">
@@ -215,8 +213,11 @@ export function FileTree({ reportId, root, activePath, onOpenFile }: FileTreePro
             depth={0}
             expanded={expanded}
             activePath={activePath}
+            selectedPath={selectedPath}
+            canWrite={canWrite}
             onToggle={toggle}
             onOpenFile={onOpenFile}
+            onSelectNode={onSelectNode}
             onCreate={openCreateDialog}
             onRename={openRenameDialog}
             onDelete={openDeleteDialog}
@@ -330,8 +331,11 @@ interface TreeNodeProps {
   depth: number
   expanded: Set<string>
   activePath: string | null
+  selectedPath: string | null
+  canWrite: boolean
   onToggle: (path: string) => void
   onOpenFile: (node: ReportFileNode) => void
+  onSelectNode: (node: ReportFileNode) => void
   onCreate: (parentPath: string, kind: NodeKind) => void
   onRename: (node: ReportFileNode) => void
   onDelete: (node: ReportFileNode) => void
@@ -342,25 +346,32 @@ function TreeNode({
   depth,
   expanded,
   activePath,
+  selectedPath,
+  canWrite,
   onToggle,
   onOpenFile,
+  onSelectNode,
   onCreate,
   onRename,
   onDelete,
 }: TreeNodeProps) {
   const isFolder = node.kind === "folder"
   const isOpen = expanded.has(node.path)
-  const isActive = activePath === node.path
+  const isSelected = selectedPath === node.path
 
   return (
     <div>
       <div
         className={cn(
           "group flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1 text-sm hover:bg-accent",
-          isActive && "bg-accent text-accent-foreground"
+          isSelected && "bg-accent text-accent-foreground"
         )}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
-        onClick={() => (isFolder ? onToggle(node.path) : onOpenFile(node))}
+        onClick={() => {
+          onSelectNode(node)
+          if (isFolder) onToggle(node.path)
+          else onOpenFile(node)
+        }}
       >
         <HugeiconsIcon
           icon={isFolder ? (isOpen ? FolderOpenIcon : Folder01Icon) : Doc02Icon}
@@ -377,6 +388,7 @@ function TreeNode({
               className="size-5 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
               onClick={(e) => e.stopPropagation()}
               title="Actions"
+              disabled={!canWrite}
             >
               <HugeiconsIcon icon={MoreHorizontalIcon} size={14} strokeWidth={2} />
             </Button>
@@ -384,21 +396,21 @@ function TreeNode({
           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
             {isFolder ? (
               <>
-                <DropdownMenuItem onClick={() => onCreate(node.path, "file")}>
+                <DropdownMenuItem disabled={!canWrite} onClick={() => onCreate(node.path, "file")}>
                   <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
                   New file
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onCreate(node.path, "folder")}>
+                <DropdownMenuItem disabled={!canWrite} onClick={() => onCreate(node.path, "folder")}>
                   <HugeiconsIcon icon={FolderAddIcon} size={14} strokeWidth={2} />
                   New folder
                 </DropdownMenuItem>
               </>
             ) : null}
-            <DropdownMenuItem onClick={() => onRename(node)}>
+            <DropdownMenuItem disabled={!canWrite} onClick={() => onRename(node)}>
               <HugeiconsIcon icon={FileEditIcon} size={14} strokeWidth={2} />
               Rename
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(node)}>
+            <DropdownMenuItem variant="destructive" disabled={!canWrite} onClick={() => onDelete(node)}>
               <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={2} />
               Delete
             </DropdownMenuItem>
@@ -413,8 +425,11 @@ function TreeNode({
               depth={depth + 1}
               expanded={expanded}
               activePath={activePath}
+              selectedPath={selectedPath}
+              canWrite={canWrite}
               onToggle={onToggle}
               onOpenFile={onOpenFile}
+              onSelectNode={onSelectNode}
               onCreate={onCreate}
               onRename={onRename}
               onDelete={onDelete}
@@ -424,4 +439,3 @@ function TreeNode({
     </div>
   )
 }
-

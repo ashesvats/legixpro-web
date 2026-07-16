@@ -6,13 +6,13 @@
  */
 
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Cancel01Icon, Doc02Icon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, Doc02Icon, File01Icon, PlayIcon } from "@hugeicons/core-free-icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { OpenTab } from "./report-studio.types"
+import type { WorkspaceTab } from "./report-studio.types"
 
 export interface EditorTabsProps {
-  tabs: OpenTab[]
+  tabs: WorkspaceTab[]
   activePath: string | null
   onSelect: (path: string) => void
   onClose: (path: string) => void
@@ -41,9 +41,14 @@ export function EditorTabs({ tabs, activePath, onSelect, onClose }: EditorTabsPr
             onClick={() => onSelect(tab.path)}
             title={tab.path}
           >
-            <HugeiconsIcon icon={Doc02Icon} size={13} strokeWidth={2} className="shrink-0" />
+            <HugeiconsIcon
+              icon={tab.kind === "preview" ? PlayIcon : tab.kind === "pdf" ? File01Icon : Doc02Icon}
+              size={13}
+              strokeWidth={2}
+              className="shrink-0"
+            />
             <span className="min-w-0 flex-1 truncate">{tab.name}</span>
-            {tab.dirty ? (
+            {tab.kind === "file" && tab.dirty ? (
               <span
                 className="size-1.5 shrink-0 rounded-full bg-primary"
                 aria-label="Unsaved changes"
