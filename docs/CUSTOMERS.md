@@ -41,9 +41,8 @@ Primary entities:
 
 ## Indexed Search
 
-SQLite full-text search is implemented with an FTS5 virtual table created in:
-
-- `prisma/migrations/20260516195640_customers_module/migration.sql`
+PostgreSQL full-text search is implemented with a generated `tsvector` column and
+GIN index created in the initial Prisma migration.
 
 Indexed fields:
 
@@ -52,7 +51,7 @@ Indexed fields:
 - `mobile`
 - `whatsapp`
 
-The migration also creates insert, update, and delete triggers so the search index stays in sync with the `Customer` table.
+The generated column stays in sync with the `Customer` table automatically.
 
 Search behavior:
 

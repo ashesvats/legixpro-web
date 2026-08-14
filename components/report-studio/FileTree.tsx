@@ -184,7 +184,7 @@ export function FileTree({ reportId, root, activePath, selectedPath, canWrite, o
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-end border-b px-2 py-1.5">
+      <div className="flex items-center justify-end px-2 py-0.5">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={!canWrite}>

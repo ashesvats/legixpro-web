@@ -374,11 +374,7 @@ export function PropertiesPanel({
 }: PropertiesPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b px-3 py-1.5">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Properties
-        </span>
-      </div>
+    
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {!tab ? (
           <p className="text-xs text-muted-foreground">Select a file to see its properties.</p>

@@ -352,7 +352,7 @@ Failures return a stable `FAILED` result with a structured stage. Stages
 distinguish lifecycle, manifest, data, render, PDF, storage, persistence, and
 unexpected failures.
 
-Filesystem publication and SQLite finalization cannot form one transaction.
+Filesystem publication and database finalization cannot form one transaction.
 The runner therefore uses compensation:
 
 1. The PDF is written to a temporary file and atomically published.

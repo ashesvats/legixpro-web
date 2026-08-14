@@ -381,13 +381,23 @@ async function resolveSavedCustomerFilters(
 }
 
 async function loadSearchMatchedCustomerIds(match: string): Promise<string[]> {
-    const idRows = await prisma.$queryRawUnsafe<SqlIdRow[]>(`
-        SELECT c."id" as id
-        FROM "CustomerSearch"
-        JOIN "Customer" c ON c."id" = "CustomerSearch"."customerId"
-        WHERE "CustomerSearch" MATCH ?
-        ORDER BY bm25("CustomerSearch"), c."updatedAt" DESC
-    `, match);
+    const tokens = match
+        .trim()
+        .split(/\s+/u)
+        .map((token) => token.replace(/[^\p{L}\p{N}_]+/gu, ""))
+        .filter(Boolean);
+
+    if (tokens.length === 0) {
+        return [];
+    }
+
+    const tsQuery = tokens.map((token) => `${token}:*`).join(" & ");
+    const idRows = await prisma.$queryRaw<SqlIdRow[]>`
+        SELECT "id"
+        FROM "Customer"
+        WHERE "searchVector" @@ to_tsquery('simple', ${tsQuery})
+        ORDER BY ts_rank_cd("searchVector", to_tsquery('simple', ${tsQuery})) DESC, "updatedAt" DESC
+    `;
 
     return idRows.map((row) => row.id);
 }

@@ -319,7 +319,7 @@ always installed and critical, so render/storage failures are also audited. If
 the PDF has been published but final database persistence fails, the run is
 `FAILED`, the artifact is removed as compensation, and cleanup failure is added
 as a warning without hiding the original persistence error. A filesystem and
-SQLite transaction are intentionally not presented as one transaction.
+Database transactions are intentionally not presented as one transaction.
 
 ### Runtime API
 

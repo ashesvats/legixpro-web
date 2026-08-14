@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/password";
 import type { CustomerFilterDefinition } from "../components/customers/customer-filters";
@@ -11,8 +11,11 @@ import type { SmsTemplateTemplateVariableDefinition } from "../lib/sms-templates
 import { seedData, type SeedUser } from "./seed_data";
 import { loadCustomerCsv, loadTransactionCsv } from "./seed_data/customers-csv";
 
-const connectionString = `${process.env.DATABASE_URL}`;
-const adapter = new PrismaBetterSqlite3({ url: connectionString });
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error("DATABASE_URL is required to seed PostgreSQL.");
+}
+const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
 const customerLabelSeeds = [
@@ -780,7 +783,7 @@ async function seedTransactionsFromCsv(
     });
   }
 
-  // SQLite has a max host parameter limit; insert in batches of 500
+  // Keep imports in manageable batches for predictable memory usage.
   const BATCH_SIZE = 500;
   for (let i = 0; i < createManyData.length; i += BATCH_SIZE) {
     const batch = createManyData.slice(i, i + BATCH_SIZE);

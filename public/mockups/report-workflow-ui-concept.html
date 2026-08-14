@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Report Workflow UI Concept</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --surface: #fffdf8;
+      --surface-2: #f8f5ee;
+      --ink: #1f2a2e;
+      --muted: #66747a;
+      --line: #d8d1c3;
+      --strong-line: #b7ac99;
+      --green: #1f7a5b;
+      --green-soft: #dceee6;
+      --blue: #285f85;
+      --blue-soft: #dceaf2;
+      --amber: #9b6a16;
+      --amber-soft: #f3e4c7;
+      --red: #9d3734;
+      --red-soft: #f1d8d6;
+      --charcoal: #2e383a;
+      --shadow: 0 18px 45px rgba(47, 42, 32, 0.12);
+      --radius: 8px;
+      --font: "Segoe UI", "Aptos", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(135deg, rgba(31, 122, 91, 0.09), transparent 32%),
+        linear-gradient(315deg, rgba(155, 106, 22, 0.1), transparent 34%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--font);
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: #263235;
+      color: #edf0ec;
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 7px;
+      background: #365044;
+      color: #f5d38b;
+    }
+
+    .nav-group {
+      display: grid;
+      gap: 6px;
+    }
+
+    .nav-title {
+      color: #b8c2bd;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin: 8px 8px 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 7px;
+      color: #dce4df;
+      font-size: 14px;
+    }
+
+    .nav-item.active {
+      background: #f5d38b;
+      color: #243033;
+      font-weight: 700;
+    }
+
+    .main {
+      padding: 22px 28px 34px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .crumb {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .button {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 7px;
+      padding: 10px 14px;
+      font-weight: 700;
+      color: var(--charcoal);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+    }
+
+    .button.primary {
+      background: var(--green);
+      color: white;
+      border-color: var(--green);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) 370px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.25;
+    }
+
+    .panel-subtitle {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .status-pill.approved {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .status-pill.pending {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .status-pill.locked {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .workflow-canvas {
+      padding: 18px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .stage {
+      display: grid;
+      grid-template-columns: 46px 1fr 160px;
+      gap: 14px;
+      align-items: center;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, #fffefa, var(--surface-2));
+    }
+
+    .stage-number {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 7px;
+      background: #2e383a;
+      color: white;
+      font-weight: 800;
+    }
+
+    .stage h2 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    .stage p {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .stage-meta {
+      display: grid;
+      gap: 6px;
+      justify-items: end;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+    }
+
+    .connector {
+      width: 2px;
+      height: 15px;
+      background: var(--strong-line);
+      margin-left: 36px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 9px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--charcoal);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .side-stack {
+      display: grid;
+      gap: 18px;
+    }
+
+    .form-grid {
+      padding: 16px 18px 18px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .select-box,
+    .metric-box {
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: white;
+      padding: 10px 11px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      padding: 16px 18px 18px;
+    }
+
+    .metric-box {
+      display: grid;
+      align-items: start;
+      justify-content: stretch;
+      gap: 3px;
+    }
+
+    .metric-value {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .timeline {
+      padding: 8px 18px 18px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .event {
+      display: grid;
+      grid-template-columns: 10px 1fr;
+      gap: 10px;
+      align-items: start;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-top: 4px;
+      background: var(--green);
+    }
+
+    .dot.amber {
+      background: var(--amber);
+    }
+
+    .dot.blue {
+      background: var(--blue);
+    }
+
+    .event strong {
+      color: var(--ink);
+      display: block;
+      margin-bottom: 1px;
+    }
+
+    .footer-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .run-card {
+      background: rgba(255, 253, 248, 0.88);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      min-height: 96px;
+      box-shadow: 0 8px 24px rgba(47, 42, 32, 0.08);
+    }
+
+    .run-card h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+    }
+
+    .run-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 1100px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        display: none;
+      }
+
+      .layout,
+      .footer-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">LP</div>
+        <div>LedgixPro</div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">Operations</div>
+        <div class="nav-item">Dashboard <span>12</span></div>
+        <div class="nav-item">Customers</div>
+        <div class="nav-item">Transactions</div>
+        <div class="nav-item">Files</div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">Reporting</div>
+        <div class="nav-item">Report Studio</div>
+        <div class="nav-item active">Report Workflows</div>
+        <div class="nav-item">Run History</div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-title">Communication</div>
+        <div class="nav-item">Email Templates</div>
+        <div class="nav-item">SMS Templates</div>
+        <div class="nav-item">Provider Logs</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="crumb">Report Workflows / Monthly Customer Statement</div>
+          <h1>Workflow Builder</h1>
+        </div>
+        <div class="top-actions">
+          <button class="button">Run Test</button>
+          <button class="button">Request Approval</button>
+          <button class="button primary">Save Workflow</button>
+        </div>
+      </header>
+
+      <section class="layout">
+        <div>
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Monthly Customer Statement</h2>
+                <p class="panel-subtitle">A controlled workflow that resolves banking data, generates a PDF, and delivers secure customer communications.</p>
+              </div>
+              <span class="status-pill pending">Pending approval</span>
+            </div>
+
+            <div class="workflow-canvas">
+              <div class="stage">
+                <div class="stage-number">1</div>
+                <div>
+                  <h2>Trigger</h2>
+                  <p>Manual run, approved monthly schedule, or internal API trigger all enter the same runner.</p>
+                  <div class="chips">
+                    <span class="chip">Cron: 0 9 1 * *</span>
+                    <span class="chip">Timezone: Asia/Dhaka</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span class="status-pill approved">Enabled</span><span>Next run: Aug 1, 09:00</span></div>
+              </div>
+              <div class="connector"></div>
+
+              <div class="stage">
+                <div class="stage-number">2</div>
+                <div>
+                  <h2>Audience Resolver</h2>
+                  <p>Selects eligible customers using approved filters and communication consent policy.</p>
+                  <div class="chips">
+                    <span class="chip">Customer filter</span>
+                    <span class="chip">Email opted-in</span>
+                    <span class="chip">SMS opted-in</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span>Estimated recipients</span><strong>8,420</strong></div>
+              </div>
+              <div class="connector"></div>
+
+              <div class="stage">
+                <div class="stage-number">3</div>
+                <div>
+                  <h2>Data Resolver</h2>
+                  <p>Trusted server code builds validated JSON for each customer before rendering.</p>
+                  <div class="chips">
+                    <span class="chip">customer-statement</span>
+                    <span class="chip">Zod validation</span>
+                    <span class="chip">PII policy check</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span class="status-pill locked">Developer owned</span><span>No user scripts</span></div>
+              </div>
+              <div class="connector"></div>
+
+              <div class="stage">
+                <div class="stage-number">4</div>
+                <div>
+                  <h2>Report Generation</h2>
+                  <p>Report Studio runs Nunjucks, Paged.js, and Chromium, then stores a durable ReportRun.</p>
+                  <div class="chips">
+                    <span class="chip">customer-statement</span>
+                    <span class="chip">PDF artifact</span>
+                    <span class="chip">checksum</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span>Retention</span><strong>7 years</strong></div>
+              </div>
+              <div class="connector"></div>
+
+              <div class="stage">
+                <div class="stage-number">5</div>
+                <div>
+                  <h2>Delivery</h2>
+                  <p>Approved provider adapters send email and SMS with secure links or controlled attachments.</p>
+                  <div class="chips">
+                    <span class="chip">Email template</span>
+                    <span class="chip">SMS template</span>
+                    <span class="chip">Signed link</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span class="status-pill approved">Retry policy</span><span>3 attempts</span></div>
+              </div>
+              <div class="connector"></div>
+
+              <div class="stage">
+                <div class="stage-number">6</div>
+                <div>
+                  <h2>Audit and Reconciliation</h2>
+                  <p>Every generated report and provider attempt is recorded for operations, compliance, and support.</p>
+                  <div class="chips">
+                    <span class="chip">WorkflowRun</span>
+                    <span class="chip">ReportRun</span>
+                    <span class="chip">DeliveryAttempt</span>
+                  </div>
+                </div>
+                <div class="stage-meta"><span>Mode</span><strong>Immutable log</strong></div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <aside class="side-stack">
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Workflow Settings</h2>
+                <p class="panel-subtitle">Users configure approved building blocks, not raw code.</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Report template</label>
+                <div class="select-box">Customer Statement <span>Change</span></div>
+              </div>
+              <div class="field">
+                <label>Data resolver</label>
+                <div class="select-box">customer-statement <span>Locked</span></div>
+              </div>
+              <div class="field">
+                <label>Audience</label>
+                <div class="select-box">Active customers with consent <span>Edit</span></div>
+              </div>
+              <div class="field">
+                <label>Delivery policy</label>
+                <div class="select-box">Secure link preferred <span>Edit</span></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Last Test Run</h2>
+                <p class="panel-subtitle">Dry run against sampled recipients.</p>
+              </div>
+              <span class="status-pill approved">Passed</span>
+            </div>
+            <div class="metric-grid">
+              <div class="metric-box"><span class="metric-value">25</span><span class="metric-label">sampled</span></div>
+              <div class="metric-box"><span class="metric-value">25</span><span class="metric-label">PDFs valid</span></div>
+              <div class="metric-box"><span class="metric-value">2.8s</span><span class="metric-label">avg render</span></div>
+              <div class="metric-box"><span class="metric-value">0</span><span class="metric-label">policy errors</span></div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Approval Trail</h2>
+                <p class="panel-subtitle">Maker-checker controls for scheduled banking jobs.</p>
+              </div>
+            </div>
+            <div class="timeline">
+              <div class="event"><span class="dot blue"></span><div><strong>Draft edited</strong>Rahman updated delivery policy today at 10:18.</div></div>
+              <div class="event"><span class="dot amber"></span><div><strong>Approval required</strong>Schedule changes need Operations Manager approval.</div></div>
+              <div class="event"><span class="dot"></span><div><strong>Previous version active</strong>Version 4 remains active until approval.</div></div>
+            </div>
+          </article>
+        </aside>
+      </section>
+
+      <section class="footer-row" aria-label="workflow controls summary">
+        <article class="run-card">
+          <h3>Policy Gate</h3>
+          <p>KYC, consent, recipient limits, and channel rules are enforced before each run.</p>
+        </article>
+        <article class="run-card">
+          <h3>Idempotency</h3>
+          <p>Each schedule occurrence uses workflow, recipient, and channel keys to prevent duplicate sends.</p>
+        </article>
+        <article class="run-card">
+          <h3>Provider Adapters</h3>
+          <p>Email and SMS providers are swappable without changing the workflow runner.</p>
+        </article>
+        <article class="run-card">
+          <h3>Run History</h3>
+          <p>Operators can inspect generation, delivery attempts, provider IDs, and failure reasons.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

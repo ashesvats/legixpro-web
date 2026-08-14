@@ -20,6 +20,20 @@ The platform is deployed per bank by a Forward Deployed Engineer (FDE), who owns
 
 Built with Next.js (App Router, server-first), React, TypeScript, shadcn/ui, TailwindCSS, Zustand, and Prisma. Mutations live in `app/**/actions.ts`; authorization routes through the centralized RBAC helpers in `lib/rbac`. Reports are stored as real files on disk rather than as database blobs, so the same surface serves both the in-app editor and any future AI-assisted authoring.
 
+## Local development
+
+Local development uses PostgreSQL in Docker. Copy `.env.example` to `.env`, then start the database and initialize Prisma:
+
+```bash
+npm run db:up
+npm run prisma:migrate
+npm run prisma:generate
+npm run prisma:seed
+npm run dev
+```
+
+The application reads its database connection from the required `DATABASE_URL` environment variable. Stop PostgreSQL with `npm run db:down`.
+
 ## Documentation
 
 `docs/CONTENT_INDEX.md` indexes the per-domain documentation. Start there.

@@ -6,7 +6,7 @@ It is the source of truth for login, session handling, route protection, and RBA
 ## Architecture Summary
 
 - Session strategy: database-backed session records with HttpOnly cookie containing only sessionId.
-- Storage: SQLite through Prisma.
+- Storage: PostgreSQL through Prisma.
 - Auth execution model: Next.js Server Actions for login, logout, and protected business mutations.
 - Route protection: middleware checks for session cookie presence on protected paths.
 - Authorization model: role-based access control using permissions named as resource:action.

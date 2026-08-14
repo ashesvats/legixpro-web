@@ -44,9 +44,6 @@ next-env.d.ts
 /lib/generated/prisma
 /public/PDF/
 
-# SQLite dev database (project now uses Dockerized Postgres, see docker-compose.yml)
-/dev.db
-
 # Report Studio: gallery covers are rendered on demand and cached in the
 # definition folder, and the render/import/preview pipelines stage scratch
 # files there. Generated output — not part of a definition's source.
